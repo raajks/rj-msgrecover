@@ -26,8 +26,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || yes | sdkmanager --licenses || true
 
       - name: Install Monorepo Dependencies
         run: npm install
@@ -36,6 +37,9 @@ jobs:
         run: npm run build --workspace=packages/shared-types
 
       - name: Generate Android Native Project via Expo Prebuild
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "1"
         run: |
           cd apps/mobile
           npx expo prebuild --platform android --no-install
@@ -44,11 +48,12 @@ jobs:
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: RJ-MsgRecover-Offline-APK
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apps/mobile/android/app/build/outputs/apk/**/*.apk
           retention-days: 30
+
