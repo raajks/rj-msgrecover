@@ -73,7 +73,6 @@ jobs:
         run: |
           gh release delete v1.0.0-apk --yes --cleanup-tag || true
           gh release create v1.0.0-apk build-output/RJ-MsgRecover-Offline.apk \
-            --clobber \
             --title "RJ MsgRecover v1.0.0 (Standalone Offline Android APK)" \
             --notes "## 📱 RJ MsgRecover - Standalone Android APK
 
