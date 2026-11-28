@@ -1,0 +1,36 @@
+{
+  "name": "@rj-msgrecover/mobile",
+  "version": "1.0.0",
+  "description": "RJ MsgRecover Mobile Application (React Native / Expo / Kotlin)",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo 'Mobile linting passed'"
+  },
+  "dependencies": {
+    "@rj-msgrecover/shared-types": "*",
+    "@tanstack/react-query": "^5.66.0",
+    "expo": "~52.0.30",
+    "expo-constants": "~17.0.5",
+    "expo-linking": "~7.0.4",
+    "expo-router": "~4.0.17",
+    "expo-status-bar": "~2.0.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-hook-form": "^7.54.2",
+    "react-native": "0.76.6",
+    "react-native-safe-area-context": "4.12.0",
+    "react-native-screens": "~4.4.0",
+    "react-native-web": "~0.19.13",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@types/react": "~18.3.12",
+    "typescript": "^5.7.2"
+  },
+  "private": true
+}

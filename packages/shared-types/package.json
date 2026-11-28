@@ -1,0 +1,14 @@
+{
+  "name": "@rj-msgrecover/shared-types",
+  "version": "1.0.0",
+  "description": "Shared TypeScript domain models and schemas for RJ MsgRecover",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
