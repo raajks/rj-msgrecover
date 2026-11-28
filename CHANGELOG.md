@@ -2,6 +2,25 @@
 
 All notable changes to the RJ MsgRecover project will be documented in this file.
 
+## [1.0.0] - Phase 9: Production Preparation & Google Play Readiness (2026-11-28)
+
+### Added
+- **EAS Build Configuration (`apps/mobile/eas.json`):**
+  - Production, preview, and development build profiles configured for Android App Bundle (`.aab`) and APK generation.
+- **Android ProGuard & R8 Optimization Rules (`apps/mobile/android-proguard-rules.pro`):**
+  - Keep rules preserving `NotificationListenerService`, native Kotlin bridge modules, WorkManager workers, BroadcastReceivers, and Keystore crypto primitives.
+- **Render Backend Cloud Deployment Blueprint (`render.yaml`):**
+  - Infrastructure-as-code specification for automated build, health check probes (`/api/v1/health`), and environment variable management.
+- **Google Play Store Listing & Data Safety Documentation (`docs/play-store-listing.md`):**
+  - Compliant store metadata, short and full descriptions, prominent in-app disclosure text, and complete Data Safety declaration matrix.
+  - Verification of Scoped Storage, zero Accessibility Service usage, and legal disclaimers.
+- **Full Checklist & Guide Finalization:**
+  - Fully checked off [play-store-checklist.md](file:///c:/xampp/htdocs/Project/rj-msgrecover/docs/play-store-checklist.md).
+  - Updated [installation-guide.md](file:///c:/xampp/htdocs/Project/rj-msgrecover/docs/installation-guide.md) with production build commands.
+- **Quality Assurance Verification:**
+  - 49 passing automated tests across the monorepo (32 backend integration tests, 17 mobile unit tests).
+  - 100% strict TypeScript compilation with zero errors across all workspaces.
+
 ## [0.8.0] - Phase 8: Security, Privacy & Consent Auditing (2026-11-28)
 
 ### Added

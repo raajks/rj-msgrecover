@@ -1,66 +1,107 @@
 # Environment Setup & Installation Guide – RJ MsgRecover
 
-## Prerequisites & Installation on Windows 11
+---
 
-### 1. Node.js & npm (Verified)
-- Node.js v24.19.0 and npm 11.17.0 are installed.
-- Ensure terminal runs PowerShell or CMD with administrator privileges when needed.
+## 1. Prerequisites on Windows 11
 
-### 2. Java JDK 17 (Required for Android Native & React Native)
-If Java is not installed, install Eclipse Temurin OpenJDK 17:
-- **Download:** https://adoptium.net/temurin/releases/?version=17
-- Or run in an elevated PowerShell:
+### A. Node.js & npm (Verified)
+- Node.js v24.19.0+ and npm 11.17.0+ installed.
+
+### B. Java JDK 17 (Required for Android & Kotlin builds)
+- Install Eclipse Temurin OpenJDK 17:
   ```powershell
   winget install EclipseAdoptium.Temurin.17.JDK
   ```
-- **Configure Environment Variables:**
-  - `JAVA_HOME`: `C:\Program Files\Eclipse Adoptium\jdk-17.x.x-hotspot`
-  - Add `%JAVA_HOME%\bin` to `PATH`.
+- Set `JAVA_HOME`: `C:\Program Files\Eclipse Adoptium\jdk-17.x.x-hotspot`
+- Add `%JAVA_HOME%\bin` to system `PATH`.
 
-### 3. Android Studio & Android SDK
-Required to build APKs, compile Kotlin native modules, and run the Android emulator:
-- **Download:** https://developer.android.com/studio
-- During installation, select:
-  - Android SDK
-  - Android SDK Platform
-  - Android Virtual Device (AVD)
-- **Configure Environment Variables:**
-  - `ANDROID_HOME`: `C:\Users\<username>\AppData\Local\Android\Sdk`
-  - Add to `PATH`:
-    - `%ANDROID_HOME%\platform-tools`
-    - `%ANDROID_HOME%\emulator`
-    - `%ANDROID_HOME%\cmdline-tools\latest\bin`
+### C. Android Studio & Android SDK
+- Download Android Studio from [developer.android.com/studio](https://developer.android.com/studio).
+- Set `ANDROID_HOME`: `C:\Users\<username>\AppData\Local\Android\Sdk`
+- Add to `PATH`:
+  - `%ANDROID_HOME%\platform-tools`
+  - `%ANDROID_HOME%\emulator`
+  - `%ANDROID_HOME%\cmdline-tools\latest\bin`
 
-### 4. MongoDB Atlas (Cloud Database)
-1. Create a free cluster on [MongoDB Atlas](https://www.mongodb.com/atlas).
-2. Create a database user with read/write access.
-3. Whitelist your IP address (or `0.0.0.0/0` for initial dev/staging).
-4. Copy the connection URI into `.env`:
-   ```env
-   MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/rj_msgrecover?retryWrites=true&w=majority
-   ```
+### D. MongoDB Atlas (Cloud Database)
+- Connection URI: `mongodb+srv://<user>:<password>@cluster0.xxxxx.mongodb.net/rj_msgrecover?retryWrites=true&w=majority`
+- For local dev: `mongodb://127.0.0.1:27017/rj_msgrecover`
 
-### 5. Cloudinary (Media Storage)
-1. Register on [Cloudinary](https://cloudinary.com/).
-2. Copy `Cloud Name`, `API Key`, and `API Secret` from dashboard to `.env`.
-3. Set upload preset to `authenticated` or private storage mode.
+### E. Cloudinary (Private Media Storage)
+- Copy credentials to `apps/backend/.env`:
+  ```env
+  CLOUDINARY_CLOUD_NAME=your_cloud_name
+  CLOUDINARY_API_KEY=your_api_key
+  CLOUDINARY_API_SECRET=your_api_secret
+  ```
 
 ---
 
-## Verifying the Monorepo
+## 2. Monorepo Setup & Workspace Build
 
 ```powershell
+# 1. Clone repository
 cd c:\xampp\htdocs\Project\rj-msgrecover
 
-# Install all workspace packages
+# 2. Install monorepo dependencies
 npm install
 
-# Build shared types
+# 3. Build shared types
 npm run build --workspace=packages/shared-types
 
-# Run backend tests
-npm run test --workspace=apps/backend
-
-# Start backend dev server
-npm run backend:dev
+# 4. Run test suites across the monorepo
+cd apps/backend; npm test
+cd ../mobile; npm test
 ```
+
+---
+
+## 3. Running Backend Locally
+
+```powershell
+cd apps/backend
+npm run dev
+# Server boots on http://localhost:5000 (Health check: http://localhost:5000/api/v1/health)
+```
+
+---
+
+## 4. Running Mobile App Locally
+
+```powershell
+cd apps/mobile
+
+# Start Metro Bundler
+npm start
+
+# Run on connected Android device or Emulator
+npm run android
+```
+
+---
+
+## 5. Building Production Android App Bundle (.aab)
+
+### Option A: Using EAS Build (Cloud)
+```powershell
+cd apps/mobile
+npx eas-cli build --platform android --profile production
+```
+
+### Option B: Local Gradle Build
+```powershell
+cd apps/mobile
+npx expo prebuild --platform android
+cd android
+./gradlew bundleRelease
+# Output bundle: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+```
+
+---
+
+## 6. Deploying Backend to Render
+
+1. Connect the GitHub repository to [Render](https://render.com).
+2. Create a new **Blueprint** using `render.yaml`.
+3. Provide environment variables: `MONGO_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+4. Deploy will automatically build and expose the API over TLS 1.3 at `https://<service-name>.onrender.com`.
