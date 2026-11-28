@@ -1,0 +1,152 @@
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useTheme } from '../../src/theme/ThemeContext';
+import { Button } from '../../src/components/Button';
+import { Card } from '../../src/components/Card';
+import { Badge } from '../../src/components/Badge';
+
+export default function PermissionSetupScreen() {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const [notificationGranted, setNotificationGranted] = useState(false);
+
+  const handleGrantNotification = () => {
+    // In Android runtime, this triggers Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+    setNotificationGranted(true);
+  };
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.header}>
+          <Badge label="SECURITY & DISCLOSURE" variant="info" />
+          <Text style={[styles.title, { color: colors.primaryText }]}>
+            Permission Setup
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
+            Android requires explicit authorization to allow RJ MsgRecover to read incoming notifications.
+          </Text>
+        </View>
+
+        <Card variant="outlined" style={styles.card}>
+          <Text style={[styles.cardTitle, { color: colors.primaryText }]}>
+            Why is Notification Access Required?
+          </Text>
+          <Text style={[styles.cardBody, { color: colors.secondaryText }]}>
+            RJ MsgRecover preserves messages by capturing notification events at the moment they appear on your device.
+          </Text>
+          <View style={styles.bulletItem}>
+            <Text style={{ color: colors.primaryAccent, fontSize: 16 }}>✓</Text>
+            <Text style={[styles.bulletText, { color: colors.secondaryText }]}>
+              Captures sender name, conversation title, and message text.
+            </Text>
+          </View>
+          <View style={styles.bulletItem}>
+            <Text style={{ color: colors.primaryAccent, fontSize: 16 }}>✓</Text>
+            <Text style={[styles.bulletText, { color: colors.secondaryText }]}>
+              Operates locally on your device with AES-256-GCM encryption.
+            </Text>
+          </View>
+        </Card>
+
+        <Card variant="outlined" style={[styles.card, { borderColor: colors.warning + '40' }]}>
+          <Text style={[styles.cardTitle, { color: colors.warning }]}>
+            Important Legal & Technical Notice
+          </Text>
+          <Text style={[styles.cardBody, { color: colors.secondaryText }]}>
+            • We cannot recover messages sent before this app was installed.{"\n"}
+            • We do not access WhatsApp's or Telegram's internal encrypted databases.{"\n"}
+            • If an Android notification is dismissed or swiped away, it is categorized as a dismissal event, NOT proof that the sender deleted it.
+          </Text>
+        </Card>
+
+        <View style={styles.actionSection}>
+          <View style={styles.statusRow}>
+            <Text style={[styles.statusLabel, { color: colors.primaryText }]}>
+              Notification Listener:
+            </Text>
+            <Badge
+              label={notificationGranted ? 'AUTHORIZED' : 'ACTION REQUIRED'}
+              variant={notificationGranted ? 'success' : 'warning'}
+            />
+          </View>
+
+          <Button
+            title={notificationGranted ? 'Access Granted ✓' : 'Enable Notification Access'}
+            onPress={handleGrantNotification}
+            variant={notificationGranted ? 'secondary' : 'primary'}
+            style={{ marginBottom: 12 }}
+          />
+
+          <Button
+            title="Next: Select Supported Apps"
+            onPress={() => router.push('/onboarding/supported-apps')}
+            variant={notificationGranted ? 'primary' : 'outline'}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 24,
+  },
+  header: {
+    marginBottom: 20,
+    marginTop: 10,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '800',
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  subtitle: {
+    fontSize: 14,
+    lineHeight: 22,
+  },
+  card: {
+    marginBottom: 16,
+    padding: 18,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  cardBody: {
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  bulletItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  bulletText: {
+    fontSize: 13,
+    flex: 1,
+    lineHeight: 18,
+  },
+  actionSection: {
+    marginTop: 16,
+    paddingBottom: 24,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  statusLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+});

@@ -1,41 +1,109 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { DarkThemeColors } from '../../src/theme/colors';
+import { useRouter } from 'expo-router';
+import { useTheme } from '../../src/theme/ThemeContext';
+import { Card } from '../../src/components/Card';
+import { Badge } from '../../src/components/Badge';
 
-export default function SettingsScreen() {
+export default function SettingsHubScreen() {
+  const router = useRouter();
+  const { colors, toggleTheme, isDark } = useTheme();
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>ARCHIVE PREFERENCES</Text>
-        <View style={styles.settingItem}>
-          <Text style={styles.settingLabel}>Wi-Fi Only Cloud Sync</Text>
-          <Text style={styles.settingValue}>Enabled</Text>
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
+      {/* User Header */}
+      <Card variant="outlined" onPress={() => router.push('/settings/account')} style={styles.userCard}>
+        <View style={styles.userRow}>
+          <View style={[styles.avatar, { backgroundColor: colors.primaryAccent }]}>
+            <Text style={styles.avatarText}>RJ</Text>
+          </View>
+          <View style={styles.userMeta}>
+            <Text style={[styles.userName, { color: colors.primaryText }]}>Device Owner</Text>
+            <Text style={[styles.userEmail, { color: colors.secondaryText }]}>owner@example.com</Text>
+          </View>
+          <Text style={[styles.arrow, { color: colors.secondaryText }]}>›</Text>
         </View>
-        <View style={styles.settingItem}>
-          <Text style={styles.settingLabel}>Data Retention Period</Text>
-          <Text style={styles.settingValue}>90 Days</Text>
-        </View>
-      </View>
+      </Card>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>PRIVACY & SECURITY</Text>
-        <View style={styles.settingItem}>
-          <Text style={styles.settingLabel}>Local Database Encryption</Text>
-          <Text style={[styles.settingValue, { color: DarkThemeColors.success }]}>AES-256-GCM</Text>
-        </View>
-        <View style={styles.settingItem}>
-          <Text style={styles.settingLabel}>Notification Access Permission</Text>
-          <Text style={styles.settingValue}>Configurable in Setup</Text>
-        </View>
-      </View>
+      {/* Group 1: Archive & Storage */}
+      <Text style={[styles.groupHeader, { color: colors.primaryAccent }]}>ARCHIVE & STORAGE</Text>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionHeader}>ABOUT</Text>
-        <View style={styles.settingItem}>
-          <Text style={styles.settingLabel}>App Version</Text>
-          <Text style={styles.settingValue}>1.0.0 (Build 1)</Text>
+      <Card variant="outlined" onPress={() => router.push('/settings/storage')} style={styles.menuItem}>
+        <View style={styles.menuRow}>
+          <Text style={styles.menuIcon}>💾</Text>
+          <View style={styles.menuTextCol}>
+            <Text style={[styles.menuTitle, { color: colors.primaryText }]}>Storage Manager</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>Cache cleanup, retention period, DB stats</Text>
+          </View>
+          <Text style={[styles.arrow, { color: colors.secondaryText }]}>›</Text>
         </View>
-      </View>
+      </Card>
+
+      <Card variant="outlined" onPress={() => router.push('/onboarding/supported-apps')} style={styles.menuItem}>
+        <View style={styles.menuRow}>
+          <Text style={styles.menuIcon}>📱</Text>
+          <View style={styles.menuTextCol}>
+            <Text style={[styles.menuTitle, { color: colors.primaryText }]}>Supported Applications</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>Configure which apps to capture</Text>
+          </View>
+          <Text style={[styles.arrow, { color: colors.secondaryText }]}>›</Text>
+        </View>
+      </Card>
+
+      {/* Group 2: Security & Hardware */}
+      <Text style={[styles.groupHeader, { color: colors.primaryAccent }]}>SECURITY & HARDWARE</Text>
+
+      <Card variant="outlined" onPress={() => router.push('/settings/devices')} style={styles.menuItem}>
+        <View style={styles.menuRow}>
+          <Text style={styles.menuIcon}>🛡️</Text>
+          <View style={styles.menuTextCol}>
+            <Text style={[styles.menuTitle, { color: colors.primaryText }]}>Device Authorization</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>Single-device binding & cryptographic key</Text>
+          </View>
+          <Badge label="BOUND" variant="info" size="sm" />
+          <Text style={[styles.arrow, { color: colors.secondaryText, marginLeft: 6 }]}>›</Text>
+        </View>
+      </Card>
+
+      <Card variant="outlined" onPress={() => router.push('/settings/privacy')} style={styles.menuItem}>
+        <View style={styles.menuRow}>
+          <Text style={styles.menuIcon}>🔐</Text>
+          <View style={styles.menuTextCol}>
+            <Text style={[styles.menuTitle, { color: colors.primaryText }]}>Privacy & Rights</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>Data export, consent logs, account purge</Text>
+          </View>
+          <Text style={[styles.arrow, { color: colors.secondaryText }]}>›</Text>
+        </View>
+      </Card>
+
+      {/* Group 3: Preferences */}
+      <Text style={[styles.groupHeader, { color: colors.primaryAccent }]}>PREFERENCES</Text>
+
+      <Card variant="outlined" onPress={toggleTheme} style={styles.menuItem}>
+        <View style={styles.menuRow}>
+          <Text style={styles.menuIcon}>{isDark ? '🌙' : '☀️'}</Text>
+          <View style={styles.menuTextCol}>
+            <Text style={[styles.menuTitle, { color: colors.primaryText }]}>Appearance Theme</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>
+              Currently using {isDark ? 'Dark Theme' : 'Light Theme'}
+            </Text>
+          </View>
+          <Badge label={isDark ? 'DARK' : 'LIGHT'} variant="neutral" size="sm" />
+        </View>
+      </Card>
+
+      {/* Group 4: About */}
+      <Text style={[styles.groupHeader, { color: colors.primaryAccent }]}>ABOUT</Text>
+
+      <Card variant="default" style={styles.menuItem}>
+        <View style={styles.menuRow}>
+          <Text style={styles.menuIcon}>ℹ️</Text>
+          <View style={styles.menuTextCol}>
+            <Text style={[styles.menuTitle, { color: colors.primaryText }]}>RJ MsgRecover</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>v1.0.0 (Production Release Candidate)</Text>
+          </View>
+        </View>
+      </Card>
     </ScrollView>
   );
 }
@@ -43,41 +111,76 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: DarkThemeColors.background,
   },
   content: {
     padding: 20,
+    paddingBottom: 40,
   },
-  section: {
-    marginBottom: 24,
+  userCard: {
+    padding: 16,
+    marginBottom: 20,
   },
-  sectionHeader: {
-    fontSize: 12,
+  userRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFF',
+  },
+  userMeta: {
+    flex: 1,
+  },
+  userName: {
+    fontSize: 16,
     fontWeight: '700',
-    color: DarkThemeColors.primaryAccent,
+  },
+  userEmail: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  groupHeader: {
+    fontSize: 11,
+    fontWeight: '800',
     letterSpacing: 0.8,
     marginBottom: 8,
+    marginTop: 12,
     paddingLeft: 4,
   },
-  settingItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: DarkThemeColors.surface,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: DarkThemeColors.cardBorder,
+  menuItem: {
+    padding: 14,
     marginBottom: 8,
   },
-  settingLabel: {
-    fontSize: 14,
-    color: DarkThemeColors.primaryText,
-    fontWeight: '500',
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  settingValue: {
+  menuIcon: {
+    fontSize: 20,
+  },
+  menuTextCol: {
+    flex: 1,
+  },
+  menuTitle: {
     fontSize: 14,
-    color: DarkThemeColors.secondaryText,
+    fontWeight: '600',
+  },
+  menuSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  arrow: {
+    fontSize: 20,
+    fontWeight: '600',
   },
 });

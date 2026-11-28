@@ -1,24 +1,27 @@
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { DarkThemeColors } from '../../src/theme/colors';
+import { Text } from 'react-native';
+import { useTheme } from '../../src/theme/ThemeContext';
 
 export default function TabLayout() {
+  const { colors } = useTheme();
+
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: DarkThemeColors.primaryAccent,
-        tabBarInactiveTintColor: DarkThemeColors.secondaryText,
+        tabBarActiveTintColor: colors.primaryAccent,
+        tabBarInactiveTintColor: colors.secondaryText,
         tabBarStyle: {
-          backgroundColor: DarkThemeColors.surface,
-          borderTopColor: DarkThemeColors.cardBorder,
-          height: 60,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.cardBorder,
+          height: 64,
           paddingBottom: 8,
           paddingTop: 8,
         },
         headerStyle: {
-          backgroundColor: DarkThemeColors.background,
+          backgroundColor: colors.background,
         },
-        headerTintColor: DarkThemeColors.primaryText,
+        headerTintColor: colors.primaryText,
         headerTitleStyle: {
           fontWeight: '700',
         },
@@ -28,18 +31,35 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Dashboard',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>📊</Text>,
         }}
       />
       <Tabs.Screen
         name="messages"
         options={{
           title: 'Messages',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>💬</Text>,
+        }}
+      />
+      <Tabs.Screen
+        name="media"
+        options={{
+          title: 'Media',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>🖼️</Text>,
+        }}
+      />
+      <Tabs.Screen
+        name="backup"
+        options={{
+          title: 'Backup',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>☁️</Text>,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
+          tabBarIcon: ({ color }) => <Text style={{ color, fontSize: 18 }}>⚙️</Text>,
         }}
       />
     </Tabs>
