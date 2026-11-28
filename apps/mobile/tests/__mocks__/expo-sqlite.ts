@@ -1,6 +1,7 @@
-const memoryStore: { messages: any[]; sync_queue: any[] } = {
+const memoryStore: { messages: any[]; sync_queue: any[]; media: any[] } = {
   messages: [],
   sync_queue: [],
+  media: [],
 };
 
 export const openDatabaseAsync = jest.fn().mockResolvedValue({
@@ -33,6 +34,29 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
       } else {
         memoryStore.messages.push(obj);
       }
+    } else if (sql.includes('INSERT') && sql.includes('INTO media')) {
+      const existingIdx = memoryStore.media.findIndex((m) => m.id === args[0]);
+      const obj = {
+        id: args[0],
+        message_id: args[1],
+        original_name: args[2],
+        file_path: args[3],
+        mime_type: args[4],
+        file_size: args[5],
+        media_category: args[6],
+        checksum_sha256: args[7],
+        cloud_asset_id: args[8],
+        backup_status: args[9],
+        sender_name: args[10],
+        source_app_name: args[11],
+        created_at: args[12],
+        updated_at: args[13],
+      };
+      if (existingIdx >= 0) {
+        memoryStore.media[existingIdx] = obj;
+      } else {
+        memoryStore.media.push(obj);
+      }
     } else if (sql.includes('INSERT') && sql.includes('INTO sync_queue')) {
       memoryStore.sync_queue.push({
         id: args[0],
@@ -46,6 +70,9 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     } else if (sql.includes('DELETE FROM messages WHERE id =')) {
       const id = args[0];
       memoryStore.messages = memoryStore.messages.filter((m) => m.id !== id);
+    } else if (sql.includes('DELETE FROM media WHERE id =')) {
+      const id = args[0];
+      memoryStore.media = memoryStore.media.filter((m) => m.id !== id);
     } else if (sql.includes('UPDATE messages SET is_favorite')) {
       const fav = args[0];
       const id = args[1];
@@ -58,6 +85,17 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
       const item = memoryStore.messages.find((m) => m.id === id);
       if (item) {
         item.backup_status = status;
+        item.updated_at = updatedAt;
+      }
+    } else if (sql.includes('UPDATE media SET backup_status')) {
+      const status = args[0];
+      const cloudAssetId = args[1];
+      const updatedAt = args[2];
+      const id = args[3];
+      const item = memoryStore.media.find((m) => m.id === id);
+      if (item) {
+        item.backup_status = status;
+        if (cloudAssetId) item.cloud_asset_id = cloudAssetId;
         item.updated_at = updatedAt;
       }
     } else if (sql.includes('DELETE FROM sync_queue WHERE id =')) {
@@ -79,6 +117,13 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     if (sql.includes('FROM messages')) {
       return [...memoryStore.messages];
     }
+    if (sql.includes('FROM media WHERE media_category =')) {
+      const cat = args[0];
+      return memoryStore.media.filter((m) => m.media_category === cat);
+    }
+    if (sql.includes('FROM media')) {
+      return [...memoryStore.media];
+    }
     if (sql.includes('FROM sync_queue')) {
       return [...memoryStore.sync_queue];
     }
@@ -88,6 +133,11 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     if (sql.includes('FROM messages WHERE id =')) {
       const id = args[0];
       const found = memoryStore.messages.find((m) => m.id === id);
+      return found || null;
+    }
+    if (sql.includes('FROM media WHERE id =')) {
+      const id = args[0];
+      const found = memoryStore.media.find((m) => m.id === id);
       return found || null;
     }
     return null;

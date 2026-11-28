@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as SQLite from 'expo-sqlite';
 import {
   CREATE_MESSAGES_TABLE,
+  CREATE_MEDIA_TABLE,
   CREATE_SYNC_QUEUE_TABLE,
   CREATE_INDEXES,
 } from './schema';
@@ -42,6 +43,7 @@ export class DatabaseManager {
 
   private static async initSchema(database: SqliteDbInterface): Promise<void> {
     await database.execAsync(CREATE_MESSAGES_TABLE);
+    await database.execAsync(CREATE_MEDIA_TABLE);
     await database.execAsync(CREATE_SYNC_QUEUE_TABLE);
     await database.execAsync(CREATE_INDEXES);
   }

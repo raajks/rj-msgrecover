@@ -2,6 +2,29 @@
 
 All notable changes to the RJ MsgRecover project will be documented in this file.
 
+## [0.7.0] - Phase 7: Media Archive System & Viewers (2026-11-28)
+
+### Added
+- **SQLite Media Database Schema:**
+  - Extended SQLite schema with `CREATE_MEDIA_TABLE` and indexed columns for `media_category` and `backup_status`.
+- **Mobile Media Repository (`MediaRepository.ts`):**
+  - Full CRUD operations for local media archives: `save`, `getByCategory`, `getAll`, `getById`, `delete`, and `updateBackupStatus`.
+  - Storage telemetry calculation via `getStorageStats()` aggregating total bytes and category breakdowns (images, videos, documents, audio).
+- **Media Discovery & Classification Engine (`MediaDiscoveryService.ts`):**
+  - Precise categorization based on MIME types and extensions (Images, Videos, Documents, Audio, Voice Notes).
+  - Clean keyword boundary matching preventing false positives (e.g., distinguishing "invoice" from "voice").
+  - Automated cloud upload queue enqueueing via `SyncQueueRepository`.
+- **Live Media Category Viewer Screens:**
+  - `apps/mobile/app/media/images.tsx` wired to live SQLite repository with EmptyState, pull-to-refresh, file size, sender, app label, and delete actions.
+  - `apps/mobile/app/media/videos.tsx` wired to live video repository records.
+  - `apps/mobile/app/media/documents.tsx` displaying extension badges (PDF, DOCX, XLSX, etc.) and file metadata.
+  - `apps/mobile/app/media/audio.tsx` supporting audio clips and voice notes.
+- **Storage Management Screen (`app/settings/storage.tsx`):**
+  - Wired live SQLite storage breakdown: database size, images, videos, documents, audio, and cache.
+  - Retention policy selection and cache clearing functionality.
+- **Test Automation:**
+  - 6 new automated tests in `apps/mobile/tests/media.test.ts` (17 mobile tests passing).
+
 ## [0.6.0] - Phase 6: Cloud Backup System & Media Management (2026-11-28)
 
 ### Added

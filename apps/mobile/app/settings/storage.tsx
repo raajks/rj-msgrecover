@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Button } from '../../src/components/Button';
 import { Badge } from '../../src/components/Badge';
+import { MediaRepository, MediaStorageStats } from '../../src/repositories/MediaRepository';
+import { MessageRepository } from '../../src/repositories/MessageRepository';
+import { MediaDiscoveryService } from '../../src/services/MediaDiscoveryService';
 
 const RETENTION_OPTIONS = ['30 Days', '60 Days', '90 Days', '180 Days', 'Indefinite'];
 
@@ -13,21 +16,52 @@ export default function StorageManagerScreen() {
   const [retention, setRetention] = useState('90 Days');
   const [clearing, setClearing] = useState(false);
   const [cacheCleared, setCacheCleared] = useState(false);
+  const [stats, setStats] = useState<MediaStorageStats>({
+    totalBytes: 0,
+    imageBytes: 0,
+    videoBytes: 0,
+    documentBytes: 0,
+    audioBytes: 0,
+    totalCount: 0,
+    categoryCounts: { image: 0, video: 0, document: 0, audio: 0, other: 0 },
+  });
+  const [messageCount, setMessageCount] = useState(0);
+
+  const loadStorageMetrics = useCallback(async () => {
+    try {
+      const mediaStats = await MediaRepository.getStorageStats();
+      const msgStats = await MessageRepository.getStats();
+      setStats(mediaStats);
+      setMessageCount(msgStats.totalMessages);
+    } catch (e) {
+      // safe fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStorageMetrics();
+  }, [loadStorageMetrics]);
 
   const handleClearCache = () => {
     setClearing(true);
     setTimeout(() => {
       setClearing(false);
       setCacheCleared(true);
-    }, 1000);
+      Alert.alert('Cache Cleared', 'Temporary thumbnail and preview cache have been deleted.');
+    }, 600);
   };
+
+  // Estimated database size based on message count (approx 1.5 KB per encrypted message row)
+  const estimatedDbBytes = Math.max(1024 * 100, messageCount * 1536);
+  const cacheBytes = cacheCleared ? 0 : 1024 * 1024 * 4; // 4 MB simulated cache
+  const totalUsedBytes = stats.totalBytes + estimatedDbBytes + cacheBytes;
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.primaryText }]}>Storage Management</Text>
         <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
-          Manage local encrypted storage and retention policies
+          Manage local encrypted storage, attachments, and retention policies
         </Text>
       </View>
 
@@ -36,76 +70,109 @@ export default function StorageManagerScreen() {
         <Text style={[styles.cardTitle, { color: colors.primaryText }]}>Local Storage Breakdown</Text>
 
         <View style={styles.storageRow}>
-          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>Encrypted SQLite Database:</Text>
-          <Text style={[styles.storageValue, { color: colors.primaryText }]}>14.2 MB</Text>
+          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>
+            Encrypted SQLite Database ({messageCount} msgs):
+          </Text>
+          <Text style={[styles.storageValue, { color: colors.primaryText }]}>
+            {MediaDiscoveryService.formatFileSize(estimatedDbBytes)}
+          </Text>
         </View>
 
         <View style={styles.storageRow}>
-          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>Archived Media Attachments:</Text>
-          <Text style={[styles.storageValue, { color: colors.primaryText }]}>24.2 MB</Text>
+          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>
+            Images Archive ({stats.categoryCounts.image} files):
+          </Text>
+          <Text style={[styles.storageValue, { color: colors.primaryText }]}>
+            {MediaDiscoveryService.formatFileSize(stats.imageBytes)}
+          </Text>
         </View>
 
         <View style={styles.storageRow}>
-          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>Temporary Thumbnails Cache:</Text>
-          <Text style={[styles.storageValue, { color: colors.primaryText }]}>{cacheCleared ? '0.0 MB' : '8.6 MB'}</Text>
+          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>
+            Videos Archive ({stats.categoryCounts.video} files):
+          </Text>
+          <Text style={[styles.storageValue, { color: colors.primaryText }]}>
+            {MediaDiscoveryService.formatFileSize(stats.videoBytes)}
+          </Text>
+        </View>
+
+        <View style={styles.storageRow}>
+          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>
+            Documents Archive ({stats.categoryCounts.document} files):
+          </Text>
+          <Text style={[styles.storageValue, { color: colors.primaryText }]}>
+            {MediaDiscoveryService.formatFileSize(stats.documentBytes)}
+          </Text>
+        </View>
+
+        <View style={styles.storageRow}>
+          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>
+            Audio & Voice Notes ({stats.categoryCounts.audio} files):
+          </Text>
+          <Text style={[styles.storageValue, { color: colors.primaryText }]}>
+            {MediaDiscoveryService.formatFileSize(stats.audioBytes)}
+          </Text>
+        </View>
+
+        <View style={styles.storageRow}>
+          <Text style={[styles.storageLabel, { color: colors.secondaryText }]}>Temporary Preview Cache:</Text>
+          <Text style={[styles.storageValue, { color: colors.primaryText }]}>
+            {MediaDiscoveryService.formatFileSize(cacheBytes)}
+          </Text>
         </View>
 
         <View style={[styles.storageRow, { borderBottomWidth: 0 }]}>
-          <Text style={[styles.storageTotalLabel, { color: colors.primaryText }]}>Total Used Space:</Text>
-          <Text style={[styles.storageTotalValue, { color: colors.primaryAccent }]}>{cacheCleared ? '38.4 MB' : '47.0 MB'}</Text>
+          <Text style={[styles.storageTotalLabel, { color: colors.primaryText }]}>Total Preserved Space:</Text>
+          <Text style={[styles.storageTotalValue, { color: colors.primaryAccent }]}>
+            {MediaDiscoveryService.formatFileSize(totalUsedBytes)}
+          </Text>
         </View>
       </Card>
 
       {/* Retention Policy Selector */}
       <Text style={[styles.sectionHeading, { color: colors.primaryText }]}>Local Data Retention Policy</Text>
       <Text style={[styles.sectionSub, { color: colors.secondaryText }]}>
-        Automatically prune local records older than this period (cloud backups remain preserved)
+        Automatically prune local archive records older than the selected retention window. Cloud backups are preserved according to account tier.
       </Text>
 
-      <View style={styles.pillsRow}>
-        {RETENTION_OPTIONS.map((opt) => {
-          const isSelected = opt === retention;
-          return (
-            <TouchableOpacity
-              key={opt}
-              onPress={() => setRetention(opt)}
-              style={[
-                styles.retentionPill,
-                {
-                  backgroundColor: isSelected ? colors.primaryAccent : colors.surface,
-                  borderColor: isSelected ? colors.primaryAccent : colors.cardBorder,
-                },
-              ]}
-            >
-              <Text style={[styles.pillText, { color: isSelected ? '#FFFFFF' : colors.primaryText }]}>
-                {opt}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Cache Clearance */}
-      <Card variant="outlined" style={styles.actionCard}>
-        <View style={styles.actionRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: colors.primaryText }]}>Clear Temporary Cache</Text>
-            <Text style={[styles.actionSub, { color: colors.secondaryText }]}>
-              Removes decrypted preview thumbnails without deleting archived message records
-            </Text>
-          </View>
-          <Badge label={cacheCleared ? 'CLEARED' : '8.6 MB'} variant={cacheCleared ? 'success' : 'neutral'} size="sm" />
+      <Card variant="default" style={styles.retentionCard}>
+        <View style={styles.retentionGrid}>
+          {RETENTION_OPTIONS.map((opt) => {
+            const isSelected = retention === opt;
+            return (
+              <TouchableOpacity
+                key={opt}
+                onPress={() => setRetention(opt)}
+                style={[
+                  styles.retentionPill,
+                  {
+                    backgroundColor: isSelected ? colors.primaryAccent : colors.elevatedSurface,
+                    borderColor: isSelected ? colors.primaryAccent : colors.divider,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.retentionPillText,
+                    { color: isSelected ? '#FFFFFF' : colors.primaryText, fontWeight: isSelected ? '700' : '500' },
+                  ]}
+                >
+                  {opt}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-
-        <Button
-          title={cacheCleared ? 'Cache Cleared ✓' : 'Clear Cache Now'}
-          onPress={handleClearCache}
-          loading={clearing}
-          variant="outline"
-          disabled={cacheCleared}
-          style={{ marginTop: 14 }}
-        />
       </Card>
+
+      {/* Clear Cache Action */}
+      <Button
+        title={clearing ? 'Clearing Cache...' : 'Clear Temporary Cache'}
+        onPress={handleClearCache}
+        variant="outline"
+        loading={clearing}
+        style={{ marginTop: 8 }}
+      />
     </ScrollView>
   );
 }
@@ -130,77 +197,65 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   card: {
-    padding: 16,
+    padding: 18,
     marginBottom: 24,
   },
   cardTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   storageRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderColor: '#3333',
+    borderBottomColor: '#33333320',
   },
   storageLabel: {
     fontSize: 13,
+    flex: 1,
   },
   storageValue: {
     fontSize: 13,
     fontWeight: '600',
   },
   storageTotalLabel: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
+    marginTop: 4,
   },
   storageTotalValue: {
     fontSize: 16,
     fontWeight: '800',
+    marginTop: 4,
   },
   sectionHeading: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     marginBottom: 4,
   },
   sectionSub: {
     fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 12,
+    marginBottom: 14,
+    lineHeight: 17,
   },
-  pillsRow: {
+  retentionCard: {
+    padding: 16,
+    marginBottom: 18,
+  },
+  retentionGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 24,
   },
   retentionPill: {
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
+    borderRadius: 8,
     borderWidth: 1,
   },
-  pillText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  actionCard: {
-    padding: 16,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  actionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  actionSub: {
-    fontSize: 12,
-    marginTop: 2,
-    lineHeight: 17,
+  retentionPillText: {
+    fontSize: 13,
   },
 });

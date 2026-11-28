@@ -1,55 +1,93 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
-
-interface VideoItem {
-  id: string;
-  filename: string;
-  duration: string;
-  sender: string;
-  sourceApp: string;
-  size: string;
-  date: string;
-}
-
-const MOCK_VIDEOS: VideoItem[] = [
-  { id: 'vid-1', filename: 'demo_screen_recording.mp4', duration: '0:45', sender: 'Rajesh Sharma', sourceApp: 'Telegram', size: '12.4 MB', date: 'Today, 09:20 AM' },
-  { id: 'vid-2', filename: 'product_walkthrough_short.mp4', duration: '1:12', sender: 'Dev Team', sourceApp: 'WhatsApp', size: '18.7 MB', date: 'Yesterday' },
-];
+import { EmptyState } from '../../src/components/EmptyState';
+import { MediaRepository, LocalMediaRecord } from '../../src/repositories/MediaRepository';
+import { MediaDiscoveryService } from '../../src/services/MediaDiscoveryService';
 
 export default function VideosArchiveScreen() {
   const { colors } = useTheme();
+  const [videos, setVideos] = useState<LocalMediaRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadVideos = useCallback(async () => {
+    try {
+      const data = await MediaRepository.getByCategory('video');
+      setVideos(data);
+    } catch (e) {
+      // safe fallback
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadVideos();
+  }, [loadVideos]);
+
+  const handleDelete = (item: LocalMediaRecord) => {
+    Alert.alert(
+      'Delete Video Archive',
+      `Are you sure you want to delete "${item.originalName}" from your local archive?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            await MediaRepository.delete(item.id);
+            await loadVideos();
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={MOCK_VIDEOS}
+        data={videos}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        refreshing={loading}
+        onRefresh={loadVideos}
+        ListEmptyComponent={
+          !loading ? (
+            <EmptyState
+              title="No Videos Archived"
+              subtitle="Accessible video files preserved from notifications will appear here with secure encryption."
+              iconText="🎬"
+            />
+          ) : null
+        }
         renderItem={({ item }) => (
           <Card variant="outlined" style={styles.card}>
             <View style={[styles.thumbnail, { backgroundColor: colors.elevatedSurface }]}>
               <Text style={{ fontSize: 28 }}>🎬</Text>
-              <View style={styles.durationBadge}>
-                <Text style={styles.durationText}>{item.duration}</Text>
-              </View>
             </View>
             <View style={styles.infoCol}>
               <Text style={[styles.filename, { color: colors.primaryText }]} numberOfLines={1}>
-                {item.filename}
+                {item.originalName}
               </Text>
               <Text style={[styles.senderText, { color: colors.secondaryText }]}>
-                From: {item.sender} ({item.sourceApp})
+                From: {item.senderName || 'Unknown'} ({item.sourceAppName || 'Notification'})
               </Text>
               <View style={styles.metaRow}>
                 <Text style={[styles.metaText, { color: colors.secondaryText }]}>
-                  {item.size} • {item.date}
+                  {MediaDiscoveryService.formatFileSize(item.fileSize)} • {MediaDiscoveryService.formatTimestamp(item.createdAt)}
                 </Text>
-                <Badge label="AES-256 ENCRYPTED" variant="info" size="sm" />
+                <Badge
+                  label={item.backupStatus === 'synced' ? 'CLOUD BACKED' : 'LOCAL ONLY'}
+                  variant={item.backupStatus === 'synced' ? 'success' : 'warning'}
+                  size="sm"
+                />
               </View>
             </View>
+            <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteButton}>
+              <Text style={styles.deleteText}>✕</Text>
+            </TouchableOpacity>
           </Card>
         )}
       />
@@ -62,36 +100,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    padding: 20,
+    padding: 16,
+    paddingBottom: 32,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 14,
+    padding: 12,
     marginBottom: 10,
   },
   thumbnail: {
-    width: 68,
-    height: 68,
-    borderRadius: 14,
+    width: 56,
+    height: 56,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-  },
-  durationBadge: {
-    position: 'absolute',
-    bottom: 4,
-    right: 4,
-    backgroundColor: '#00000099',
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
-  durationText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '700',
+    marginRight: 12,
   },
   infoCol: {
     flex: 1,
@@ -99,7 +123,7 @@ const styles = StyleSheet.create({
   filename: {
     fontSize: 14,
     fontWeight: '700',
-    marginBottom: 2,
+    marginBottom: 3,
   },
   senderText: {
     fontSize: 12,
@@ -109,8 +133,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingRight: 8,
   },
   metaText: {
     fontSize: 11,
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  deleteText: {
+    color: '#888888',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });

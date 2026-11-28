@@ -21,6 +21,25 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 `;
 
+export const CREATE_MEDIA_TABLE = `
+CREATE TABLE IF NOT EXISTS media (
+  id TEXT PRIMARY KEY,
+  message_id TEXT,
+  original_name TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  media_category TEXT NOT NULL,
+  checksum_sha256 TEXT,
+  cloud_asset_id TEXT,
+  backup_status TEXT NOT NULL DEFAULT 'pending',
+  sender_name TEXT NOT NULL DEFAULT '',
+  source_app_name TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+`;
+
 export const CREATE_SYNC_QUEUE_TABLE = `
 CREATE TABLE IF NOT EXISTS sync_queue (
   id TEXT PRIMARY KEY,
@@ -39,5 +58,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_received_at ON messages(received_at DESC
 CREATE INDEX IF NOT EXISTS idx_messages_pkg ON messages(source_package, received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_name, received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_backup ON messages(backup_status);
+CREATE INDEX IF NOT EXISTS idx_media_category ON media(media_category, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_media_backup ON media(backup_status);
 CREATE INDEX IF NOT EXISTS idx_queue_status ON sync_queue(status, created_at ASC);
 `;

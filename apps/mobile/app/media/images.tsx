@@ -1,35 +1,67 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
-
-interface ImageItem {
-  id: string;
-  filename: string;
-  sender: string;
-  sourceApp: string;
-  size: string;
-  date: string;
-  isBackedUp: boolean;
-}
-
-const MOCK_IMAGES: ImageItem[] = [
-  { id: 'img-1', filename: 'architecture_diagram_v1.png', sender: 'Alex Johnson', sourceApp: 'WhatsApp', size: '2.4 MB', date: 'Today, 10:45 AM', isBackedUp: true },
-  { id: 'img-2', filename: 'invoice_receipt_104.jpg', sender: 'Finance Department', sourceApp: 'Telegram', size: '1.1 MB', date: 'Yesterday', isBackedUp: true },
-  { id: 'img-3', filename: 'team_meeting_snapshot.webp', sender: 'Sarah Connor', sourceApp: 'Instagram', size: '850 KB', date: '26 Nov 2026', isBackedUp: false },
-  { id: 'img-4', filename: 'profile_avatar_update.png', sender: 'David Miller', sourceApp: 'Messenger', size: '420 KB', date: '25 Nov 2026', isBackedUp: true },
-];
+import { EmptyState } from '../../src/components/EmptyState';
+import { MediaRepository, LocalMediaRecord } from '../../src/repositories/MediaRepository';
+import { MediaDiscoveryService } from '../../src/services/MediaDiscoveryService';
 
 export default function ImagesArchiveScreen() {
   const { colors } = useTheme();
+  const [images, setImages] = useState<LocalMediaRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadImages = useCallback(async () => {
+    try {
+      const data = await MediaRepository.getByCategory('image');
+      setImages(data);
+    } catch (e) {
+      // safe fallback
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadImages();
+  }, [loadImages]);
+
+  const handleDelete = (item: LocalMediaRecord) => {
+    Alert.alert(
+      'Delete Image Archive',
+      `Are you sure you want to delete "${item.originalName}" from your local archive?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            await MediaRepository.delete(item.id);
+            await loadImages();
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <FlatList
-        data={MOCK_IMAGES}
+        data={images}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        refreshing={loading}
+        onRefresh={loadImages}
+        ListEmptyComponent={
+          !loading ? (
+            <EmptyState
+              title="No Images Archived"
+              subtitle="Accessible images from received notifications and authorized directories will be cataloged here."
+              iconText="🖼️"
+            />
+          ) : null
+        }
         renderItem={({ item }) => (
           <Card variant="outlined" style={styles.card}>
             <View style={[styles.thumbnail, { backgroundColor: colors.elevatedSurface }]}>
@@ -37,22 +69,25 @@ export default function ImagesArchiveScreen() {
             </View>
             <View style={styles.infoCol}>
               <Text style={[styles.filename, { color: colors.primaryText }]} numberOfLines={1}>
-                {item.filename}
+                {item.originalName}
               </Text>
               <Text style={[styles.senderText, { color: colors.secondaryText }]}>
-                From: {item.sender} ({item.sourceApp})
+                From: {item.senderName || 'Unknown'} ({item.sourceAppName || 'Notification'})
               </Text>
               <View style={styles.metaRow}>
                 <Text style={[styles.metaText, { color: colors.secondaryText }]}>
-                  {item.size} • {item.date}
+                  {MediaDiscoveryService.formatFileSize(item.fileSize)} • {MediaDiscoveryService.formatTimestamp(item.createdAt)}
                 </Text>
                 <Badge
-                  label={item.isBackedUp ? 'CLOUD BACKED' : 'LOCAL ONLY'}
-                  variant={item.isBackedUp ? 'success' : 'warning'}
+                  label={item.backupStatus === 'synced' ? 'CLOUD BACKED' : 'LOCAL ONLY'}
+                  variant={item.backupStatus === 'synced' ? 'success' : 'warning'}
                   size="sm"
                 />
               </View>
             </View>
+            <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteButton}>
+              <Text style={styles.deleteText}>✕</Text>
+            </TouchableOpacity>
           </Card>
         )}
       />
@@ -65,21 +100,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContent: {
-    padding: 20,
+    padding: 16,
+    paddingBottom: 32,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 14,
+    padding: 12,
     marginBottom: 10,
   },
   thumbnail: {
-    width: 60,
-    height: 60,
-    borderRadius: 14,
+    width: 56,
+    height: 56,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 12,
   },
   infoCol: {
     flex: 1,
@@ -87,7 +123,7 @@ const styles = StyleSheet.create({
   filename: {
     fontSize: 14,
     fontWeight: '700',
-    marginBottom: 2,
+    marginBottom: 3,
   },
   senderText: {
     fontSize: 12,
@@ -97,8 +133,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    paddingRight: 8,
   },
   metaText: {
     fontSize: 11,
+  },
+  deleteButton: {
+    padding: 8,
+  },
+  deleteText: {
+    color: '#888888',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
