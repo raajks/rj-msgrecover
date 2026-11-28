@@ -219,6 +219,19 @@ export class MessageRepository {
     await db.runAsync(`DELETE FROM messages WHERE id = ?`, id);
   }
 
+  static async updateBackupStatus(
+    id: string,
+    status: 'pending' | 'uploading' | 'synced' | 'failed'
+  ): Promise<void> {
+    const db = await DatabaseManager.getDatabase();
+    await db.runAsync(
+      `UPDATE messages SET backup_status = ?, updated_at = ? WHERE id = ?`,
+      status,
+      Date.now(),
+      id
+    );
+  }
+
   static async getStats(): Promise<ArchiveStats> {
     const messages = await this.getAll();
     const today = new Date();

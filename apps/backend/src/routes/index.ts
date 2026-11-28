@@ -2,6 +2,9 @@ import { Router, Request, Response } from 'express';
 import { healthRouter } from './health.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { devicesRouter } from '../modules/devices/devices.routes.js';
+import { messagesRouter } from '../modules/messages/messages.routes.js';
+import { mediaRouter } from '../modules/media/media.routes.js';
+import { syncRouter } from '../modules/sync/sync.routes.js';
 import { sendSuccess } from '../utils/response.js';
 
 export const apiRouter = Router();
@@ -12,6 +15,9 @@ apiRouter.use('/health', healthRouter);
 // Core Modules
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/devices', devicesRouter);
+apiRouter.use('/messages', messagesRouter);
+apiRouter.use('/media', mediaRouter);
+apiRouter.use('/sync', syncRouter);
 
 // API Documentation / root directory
 apiRouter.get('/', (_req: Request, res: Response) => {
@@ -36,9 +42,26 @@ apiRouter.get('/', (_req: Request, res: Response) => {
         revoke: 'POST /api/v1/devices/revoke',
         heartbeat: 'POST /api/v1/devices/heartbeat',
       },
-      messages: '/api/v1/messages',
-      media: '/api/v1/media',
-      sync: '/api/v1/sync',
+      messages: {
+        sync: 'POST /api/v1/messages/sync',
+        list: 'GET /api/v1/messages',
+        stats: 'GET /api/v1/messages/stats',
+        getById: 'GET /api/v1/messages/:id',
+        delete: 'DELETE /api/v1/messages/:id',
+      },
+      media: {
+        uploadSignature: 'POST /api/v1/media/upload-signature',
+        complete: 'POST /api/v1/media/complete',
+        list: 'GET /api/v1/media',
+        getById: 'GET /api/v1/media/:id',
+        accessUrl: 'GET /api/v1/media/:id/access',
+        delete: 'DELETE /api/v1/media/:id',
+      },
+      sync: {
+        status: 'GET /api/v1/sync/status',
+        log: 'POST /api/v1/sync/log',
+        logs: 'GET /api/v1/sync/logs',
+      },
       privacy: '/api/v1/privacy',
     },
   }, 'API root endpoint');

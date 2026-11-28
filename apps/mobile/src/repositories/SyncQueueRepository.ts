@@ -66,4 +66,21 @@ export class SyncQueueRepository {
       id
     );
   }
+
+  static async getStats(): Promise<{ queued: number; failed: number; total: number }> {
+    const db = await DatabaseManager.getDatabase();
+    const rows = await db.getAllAsync<any>(
+      `SELECT status, count(*) as count FROM sync_queue GROUP BY status`
+    );
+
+    let queued = 0;
+    let failed = 0;
+
+    for (const r of rows) {
+      if (r.status === 'queued') queued = r.count;
+      if (r.status === 'failed') failed = r.count;
+    }
+
+    return { queued, failed, total: queued + failed };
+  }
 }

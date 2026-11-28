@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Switch } from 'react-native';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Button } from '../../src/components/Button';
 import { Badge } from '../../src/components/Badge';
+import { MessageRepository } from '../../src/repositories/MessageRepository';
+import { SyncQueueRepository } from '../../src/repositories/SyncQueueRepository';
+import { CloudSyncService } from '../../src/services/CloudSyncService';
 
 export default function BackupManagerScreen() {
   const { colors } = useTheme();
@@ -11,14 +14,45 @@ export default function BackupManagerScreen() {
   const [wifiOnly, setWifiOnly] = useState(true);
   const [autoSyncMedia, setAutoSyncMedia] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [lastSync, setLastSync] = useState('Today at 10:30 AM');
+  const [lastSyncText, setLastSyncText] = useState('Not synced yet');
+  const [stats, setStats] = useState({
+    syncedMessages: 0,
+    syncedMedia: 0,
+    pendingJobs: 0,
+  });
 
-  const handleManualSync = () => {
-    setSyncing(true);
-    setTimeout(() => {
-      setSyncing(false);
-      setLastSync('Just now');
-    }, 1200);
+  const loadStats = useCallback(async () => {
+    try {
+      const archiveStats = await MessageRepository.getStats();
+      const queueStats = await SyncQueueRepository.getStats();
+      const syncedCount = Math.max(0, archiveStats.totalMessages - archiveStats.pendingSync);
+
+      setStats({
+        syncedMessages: syncedCount,
+        syncedMedia: archiveStats.totalMedia,
+        pendingJobs: queueStats.queued + archiveStats.pendingSync,
+      });
+    } catch (e) {
+      // Fallback
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStats();
+
+    const unsubscribe = CloudSyncService.subscribe((progress) => {
+      setSyncing(progress.isSyncing);
+      if (progress.lastSyncedAt) {
+        setLastSyncText(progress.lastSyncedAt.toLocaleTimeString());
+      }
+    });
+
+    return unsubscribe;
+  }, [loadStats]);
+
+  const handleManualSync = async () => {
+    await CloudSyncService.syncNow();
+    await loadStats();
   };
 
   return (
@@ -39,21 +73,27 @@ export default function BackupManagerScreen() {
 
         <View style={styles.syncStatsRow}>
           <View style={styles.syncStatCol}>
-            <Text style={[styles.syncStatValue, { color: colors.primaryText }]}>1,420</Text>
+            <Text style={[styles.syncStatValue, { color: colors.primaryText }]}>
+              {stats.syncedMessages}
+            </Text>
             <Text style={[styles.syncStatLabel, { color: colors.secondaryText }]}>Synced Messages</Text>
           </View>
           <View style={styles.syncStatCol}>
-            <Text style={[styles.syncStatValue, { color: colors.primaryText }]}>84</Text>
+            <Text style={[styles.syncStatValue, { color: colors.primaryText }]}>
+              {stats.syncedMedia}
+            </Text>
             <Text style={[styles.syncStatLabel, { color: colors.secondaryText }]}>Synced Media</Text>
           </View>
           <View style={styles.syncStatCol}>
-            <Text style={[styles.syncStatValue, { color: colors.warning }]}>3</Text>
+            <Text style={[styles.syncStatValue, { color: stats.pendingJobs > 0 ? colors.warning : colors.primaryText }]}>
+              {stats.pendingJobs}
+            </Text>
             <Text style={[styles.syncStatLabel, { color: colors.secondaryText }]}>Pending Jobs</Text>
           </View>
         </View>
 
         <Text style={[styles.lastSyncText, { color: colors.secondaryText }]}>
-          Last successful backup: {lastSync}
+          Last backup: {lastSyncText}
         </Text>
 
         <Button

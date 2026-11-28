@@ -51,6 +51,27 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
       const id = args[1];
       const item = memoryStore.messages.find((m) => m.id === id);
       if (item) item.is_favorite = fav;
+    } else if (sql.includes('UPDATE messages SET backup_status')) {
+      const status = args[0];
+      const updatedAt = args[1];
+      const id = args[2];
+      const item = memoryStore.messages.find((m) => m.id === id);
+      if (item) {
+        item.backup_status = status;
+        item.updated_at = updatedAt;
+      }
+    } else if (sql.includes('DELETE FROM sync_queue WHERE id =')) {
+      const id = args[0];
+      memoryStore.sync_queue = memoryStore.sync_queue.filter((q) => q.id !== id);
+    } else if (sql.includes('UPDATE sync_queue SET status =')) {
+      const err = args[0];
+      const id = args[1];
+      const item = memoryStore.sync_queue.find((q) => q.id === id);
+      if (item) {
+        item.status = 'failed';
+        item.retry_count = (item.retry_count || 0) + 1;
+        item.last_error = err;
+      }
     }
     return { changes: 1, lastInsertRowId: 1 };
   }),
