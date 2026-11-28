@@ -1,13 +1,44 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
+import { MessageRepository, ArchiveStats, LocalMessage } from '../../src/repositories/MessageRepository';
+import { NotificationService } from '../../src/services/NotificationService';
 
 export default function DashboardScreen() {
   const router = useRouter();
   const { colors, toggleTheme, isDark } = useTheme();
+
+  const [stats, setStats] = useState<ArchiveStats>({
+    totalMessages: 0,
+    todayMessages: 0,
+    totalMedia: 0,
+    pendingSync: 0,
+  });
+
+  const [recentMessages, setRecentMessages] = useState<LocalMessage[]>([]);
+
+  const loadData = async () => {
+    const s = await MessageRepository.getStats();
+    setStats(s);
+    const msgs = await MessageRepository.getAll({ limit: 3 });
+    setRecentMessages(msgs.slice(0, 3));
+  };
+
+  useEffect(() => {
+    loadData();
+
+    // Auto-refresh when notifications are captured
+    const unsubscribe = NotificationService.subscribe(() => {
+      loadData();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
@@ -32,10 +63,10 @@ export default function DashboardScreen() {
           <View style={styles.healthTextCol}>
             <View style={styles.healthTitleRow}>
               <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
-              <Text style={[styles.healthTitle, { color: colors.primaryText }]}>Archive System Active</Text>
+              <Text style={[styles.healthTitle, { color: colors.primaryText }]}>Encrypted SQLite Archive Active</Text>
             </View>
             <Text style={[styles.healthSub, { color: colors.secondaryText }]}>
-              Notification listener running. Next cloud sync: On Wi-Fi
+              AES-256-GCM local engine running. Offline-ready.
             </Text>
           </View>
           <Badge label="HEALTHY" variant="success" size="sm" />
@@ -46,26 +77,26 @@ export default function DashboardScreen() {
       <View style={styles.statsGrid}>
         <Card variant="default" style={styles.statCard}>
           <Text style={[styles.statLabel, { color: colors.secondaryText }]}>MESSAGES</Text>
-          <Text style={[styles.statValue, { color: colors.primaryText }]}>1,420</Text>
-          <Text style={[styles.statSub, { color: colors.success }]}>+28 today</Text>
+          <Text style={[styles.statValue, { color: colors.primaryText }]}>{stats.totalMessages}</Text>
+          <Text style={[styles.statSub, { color: colors.success }]}>+{stats.todayMessages} today</Text>
         </Card>
 
         <Card variant="default" style={styles.statCard}>
           <Text style={[styles.statLabel, { color: colors.secondaryText }]}>MEDIA FILES</Text>
-          <Text style={[styles.statValue, { color: colors.primaryText }]}>84</Text>
+          <Text style={[styles.statValue, { color: colors.primaryText }]}>{stats.totalMedia}</Text>
           <Text style={[styles.statSub, { color: colors.primaryAccent }]}>Encrypted</Text>
         </Card>
 
         <Card variant="default" style={styles.statCard}>
           <Text style={[styles.statLabel, { color: colors.secondaryText }]}>PENDING SYNC</Text>
-          <Text style={[styles.statValue, { color: colors.warning }]}>3</Text>
+          <Text style={[styles.statValue, { color: colors.warning }]}>{stats.pendingSync}</Text>
           <Text style={[styles.statSub, { color: colors.secondaryText }]}>Queued</Text>
         </Card>
 
         <Card variant="default" style={styles.statCard}>
           <Text style={[styles.statLabel, { color: colors.secondaryText }]}>LOCAL STORAGE</Text>
           <Text style={[styles.statValue, { color: colors.primaryText }]}>38.4 MB</Text>
-          <Text style={[styles.statSub, { color: colors.secondaryText }]}>SQLite AES-GCM</Text>
+          <Text style={[styles.statSub, { color: colors.secondaryText }]}>SQLite Engine</Text>
         </Card>
       </View>
 
@@ -105,7 +136,7 @@ export default function DashboardScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Recent Activity List */}
+      {/* Recent Activity List from Local SQLite */}
       <View style={styles.recentHeader}>
         <Text style={[styles.sectionHeading, { color: colors.primaryText }]}>Recent Messages</Text>
         <TouchableOpacity onPress={() => router.push('/(tabs)/messages')}>
@@ -113,47 +144,39 @@ export default function DashboardScreen() {
         </TouchableOpacity>
       </View>
 
-      <Card
-        variant="outlined"
-        onPress={() => router.push('/messages/1')}
-        style={styles.messageItem}
-      >
-        <View style={styles.messageRow}>
-          <View style={[styles.appAvatar, { backgroundColor: colors.elevatedSurface }]}>
-            <Text style={{ fontSize: 18 }}>💬</Text>
-          </View>
-          <View style={styles.messageDetails}>
-            <View style={styles.senderRow}>
-              <Text style={[styles.senderName, { color: colors.primaryText }]}>Alex Johnson</Text>
-              <Text style={[styles.messageTime, { color: colors.secondaryText }]}>10:42 AM</Text>
+      {recentMessages.length === 0 ? (
+        <Card variant="outlined" style={{ padding: 20, alignItems: 'center' }}>
+          <Text style={{ color: colors.secondaryText }}>No messages captured in local archive yet.</Text>
+        </Card>
+      ) : (
+        recentMessages.map((msg) => (
+          <Card
+            key={msg.id}
+            variant="outlined"
+            onPress={() => router.push(`/messages/${msg.id}`)}
+            style={styles.messageItem}
+          >
+            <View style={styles.messageRow}>
+              <View style={[styles.appAvatar, { backgroundColor: colors.elevatedSurface }]}>
+                <Text style={{ fontSize: 18 }}>
+                  {msg.sourcePackage.includes('whatsapp') ? '💬' : msg.sourcePackage.includes('telegram') ? '✈️' : '✉️'}
+                </Text>
+              </View>
+              <View style={styles.messageDetails}>
+                <View style={styles.senderRow}>
+                  <Text style={[styles.senderName, { color: colors.primaryText }]}>{msg.senderName}</Text>
+                  <Text style={[styles.messageTime, { color: colors.secondaryText }]}>
+                    {new Date(msg.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </Text>
+                </View>
+                <Text style={[styles.messageSnippet, { color: colors.secondaryText }]} numberOfLines={1}>
+                  {msg.messageText || '(Empty content)'}
+                </Text>
+              </View>
             </View>
-            <Text style={[styles.messageSnippet, { color: colors.secondaryText }]} numberOfLines={1}>
-              Hey, did you review the project architecture docs?
-            </Text>
-          </View>
-        </View>
-      </Card>
-
-      <Card
-        variant="outlined"
-        onPress={() => router.push('/messages/2')}
-        style={styles.messageItem}
-      >
-        <View style={styles.messageRow}>
-          <View style={[styles.appAvatar, { backgroundColor: colors.elevatedSurface }]}>
-            <Text style={{ fontSize: 18 }}>✈️</Text>
-          </View>
-          <View style={styles.messageDetails}>
-            <View style={styles.senderRow}>
-              <Text style={[styles.senderName, { color: colors.primaryText }]}>Dev Team Group</Text>
-              <Text style={[styles.messageTime, { color: colors.secondaryText }]}>Yesterday</Text>
-            </View>
-            <Text style={[styles.messageSnippet, { color: colors.secondaryText }]} numberOfLines={1}>
-              Raj: MongoDB compound indexes have been verified!
-            </Text>
-          </View>
-        </View>
-      </Card>
+          </Card>
+        ))
+      )}
 
       {/* Active Device Info Card */}
       <Card variant="outlined" style={styles.deviceCard}>
@@ -301,8 +324,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   appAvatar: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

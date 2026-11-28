@@ -3,6 +3,7 @@ import {
   CapturedNotificationEvent,
 } from '../../modules/rj-notification-listener';
 import { EmitterSubscription } from 'react-native';
+import { MessageRepository } from '../repositories/MessageRepository';
 
 export class NotificationService {
   private static subscribers: Set<(event: CapturedNotificationEvent) => void> = new Set();
@@ -52,13 +53,18 @@ export class NotificationService {
   }
 
   private static handleIncomingEvent(event: CapturedNotificationEvent): void {
-    // Notify all app listeners
+    // 1. Immediately notify in-memory subscribers & UI state
     this.subscribers.forEach((cb) => {
       try {
         cb(event);
       } catch (err) {
         console.error('Subscriber error handling captured event', err);
       }
+    });
+
+    // 2. Persist in background local SQLite
+    MessageRepository.save(event).catch((err) => {
+      console.error('Failed to persist notification to local database', err);
     });
   }
 
@@ -69,6 +75,10 @@ export class NotificationService {
       } catch (err) {
         console.error('Subscriber error handling removal event', err);
       }
+    });
+
+    MessageRepository.save(event).catch((err) => {
+      console.error('Failed to persist removal event to local database', err);
     });
   }
 

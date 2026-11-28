@@ -1,77 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
+import { MessageRepository, LocalMessage } from '../../src/repositories/MessageRepository';
+import { NotificationService } from '../../src/services/NotificationService';
 
-interface MockMessage {
-  id: string;
-  senderName: string;
-  sourceApp: string;
-  sourcePackage: string;
-  icon: string;
-  messageText: string;
-  time: string;
-  isGroup: boolean;
-  groupTitle?: string;
-  isDismissed: boolean;
-  hasAttachment: boolean;
-}
-
-const MOCK_MESSAGES: MockMessage[] = [
-  {
-    id: '1',
-    senderName: 'Alex Johnson',
-    sourceApp: 'WhatsApp',
-    sourcePackage: 'com.whatsapp',
-    icon: '💬',
-    messageText: 'Hey, did you review the project architecture docs? We need to finalize the indexes.',
-    time: '10:42 AM',
-    isGroup: false,
-    isDismissed: false,
-    hasAttachment: false,
-  },
-  {
-    id: '2',
-    senderName: 'Rajesh Sharma',
-    sourceApp: 'Telegram',
-    sourcePackage: 'org.telegram.messenger',
-    icon: '✈️',
-    messageText: 'MongoDB compound indexes have been verified and applied to production clusters.',
-    time: '09:15 AM',
-    isGroup: true,
-    groupTitle: 'RJ DevOps Engineering',
-    isDismissed: true,
-    hasAttachment: false,
-  },
-  {
-    id: '3',
-    senderName: 'Sarah Connor',
-    sourceApp: 'Instagram',
-    sourcePackage: 'com.instagram.android',
-    icon: '📷',
-    messageText: 'Sent an attachment: project-preview-v2.png',
-    time: 'Yesterday',
-    isGroup: false,
-    isDismissed: false,
-    hasAttachment: true,
-  },
-  {
-    id: '4',
-    senderName: 'David Miller',
-    sourceApp: 'Messenger',
-    sourcePackage: 'com.facebook.orca',
-    icon: '⚡',
-    messageText: 'Can you join the quick sync on Google Meet in 5 mins?',
-    time: 'Yesterday',
-    isGroup: false,
-    isDismissed: false,
-    hasAttachment: false,
-  },
-];
-
-const FILTER_APPS = ['All', 'WhatsApp', 'Telegram', 'Messenger', 'Instagram'];
+const FILTER_APPS = ['All', 'WhatsApp', 'Telegram', 'Messenger', 'Instagram', 'Messages'];
 
 export default function MessagesListScreen() {
   const router = useRouter();
@@ -79,14 +15,54 @@ export default function MessagesListScreen() {
 
   const [selectedApp, setSelectedApp] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [messages, setMessages] = useState<LocalMessage[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const filteredMessages = MOCK_MESSAGES.filter((msg) => {
-    const matchesApp = selectedApp === 'All' || msg.sourceApp === selectedApp;
-    const matchesSearch =
-      msg.senderName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      msg.messageText.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesApp && matchesSearch;
-  });
+  const loadMessages = async () => {
+    try {
+      const data = await MessageRepository.getAll({
+        sourcePackage: selectedApp === 'All' ? undefined : selectedApp,
+        searchQuery: searchQuery || undefined,
+      });
+
+      // Provide default fallback items if database is freshly initialized
+      if (data.length === 0 && !searchQuery && selectedApp === 'All') {
+        const sampleEvent = {
+          eventId: 'sample-welcome-1',
+          sourcePackage: 'com.whatsapp',
+          sourceAppName: 'WhatsApp',
+          senderName: 'RJ MsgRecover Team',
+          messageText: 'Welcome! Incoming notifications from your enabled messaging apps will be preserved here.',
+          messageType: 'text' as const,
+          receivedAt: Date.now(),
+          capturedAt: Date.now(),
+          deletionStatus: 'active' as const,
+          isGroupConversation: false,
+          captureCompleteness: 'full' as const,
+        };
+        await MessageRepository.save(sampleEvent);
+        const refreshed = await MessageRepository.getAll();
+        setMessages(refreshed);
+      } else {
+        setMessages(data);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadMessages();
+
+    // Subscribe to live notification arrivals
+    const unsubscribe = NotificationService.subscribe(() => {
+      loadMessages();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [selectedApp, searchQuery]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -140,54 +116,65 @@ export default function MessagesListScreen() {
         />
       </View>
 
-      {/* Messages List */}
+      {/* Messages List from Local SQLite */}
       <FlatList
-        data={filteredMessages}
+        data={messages}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => (
-          <Card
-            variant="outlined"
-            onPress={() => router.push(`/messages/${item.id}`)}
-            style={styles.messageCard}
-          >
-            <View style={styles.cardHeader}>
-              <View style={styles.senderInfo}>
-                <View style={[styles.appAvatar, { backgroundColor: colors.elevatedSurface }]}>
-                  <Text style={{ fontSize: 18 }}>{item.icon}</Text>
-                </View>
-                <View>
-                  <Text style={[styles.senderName, { color: colors.primaryText }]}>
-                    {item.senderName}
-                  </Text>
-                  {item.groupTitle && (
-                    <Text style={[styles.groupTitle, { color: colors.secondaryText }]}>
-                      in {item.groupTitle}
+        renderItem={({ item }) => {
+          const dateStr = new Date(item.receivedAt).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+
+          return (
+            <Card
+              variant="outlined"
+              onPress={() => router.push(`/messages/${item.id}`)}
+              style={styles.messageCard}
+            >
+              <View style={styles.cardHeader}>
+                <View style={styles.senderInfo}>
+                  <View style={[styles.appAvatar, { backgroundColor: colors.elevatedSurface }]}>
+                    <Text style={{ fontSize: 18 }}>
+                      {item.sourcePackage.includes('whatsapp') ? '💬' : item.sourcePackage.includes('telegram') ? '✈️' : '✉️'}
                     </Text>
+                  </View>
+                  <View>
+                    <Text style={[styles.senderName, { color: colors.primaryText }]}>
+                      {item.senderName}
+                    </Text>
+                    {item.conversationTitle && (
+                      <Text style={[styles.groupTitle, { color: colors.secondaryText }]}>
+                        in {item.conversationTitle}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                <View style={styles.metaCol}>
+                  <Text style={[styles.timeText, { color: colors.secondaryText }]}>{dateStr}</Text>
+                  {item.deletionStatus.includes('dismissed') && (
+                    <Badge label="SHADE DISMISSED" variant="warning" size="sm" style={{ marginTop: 4 }} />
                   )}
                 </View>
               </View>
 
-              <View style={styles.metaCol}>
-                <Text style={[styles.timeText, { color: colors.secondaryText }]}>{item.time}</Text>
-                {item.isDismissed && (
-                  <Badge label="SHADE DISMISSED" variant="warning" size="sm" style={{ marginTop: 4 }} />
-                )}
+              <Text style={[styles.messageBody, { color: colors.secondaryText }]} numberOfLines={2}>
+                {item.messageText || '(Empty content)'}
+              </Text>
+
+              <View style={styles.cardFooter}>
+                <Badge label={item.sourceAppName} variant="neutral" size="sm" />
+                <Badge
+                  label={item.backupStatus === 'synced' ? 'CLOUD BACKED' : 'OFFLINE STORED'}
+                  variant={item.backupStatus === 'synced' ? 'success' : 'info'}
+                  size="sm"
+                />
               </View>
-            </View>
-
-            <Text style={[styles.messageBody, { color: colors.secondaryText }]} numberOfLines={2}>
-              {item.messageText}
-            </Text>
-
-            <View style={styles.cardFooter}>
-              <Badge label={item.sourceApp} variant="neutral" size="sm" />
-              {item.hasAttachment && (
-                <Badge label="📎 Attachment" variant="info" size="sm" />
-              )}
-            </View>
-          </Card>
-        )}
+            </Card>
+          );
+        }}
       />
     </View>
   );

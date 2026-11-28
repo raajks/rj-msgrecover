@@ -13,6 +13,7 @@ export default {
   },
   moduleNameMapper: {
     '^react-native$': '<rootDir>/tests/__mocks__/react-native.ts',
+    '^expo-sqlite$': '<rootDir>/tests/__mocks__/expo-sqlite.ts',
     '^@/(.*)$': '<rootDir>/src/$1',
   },
 };

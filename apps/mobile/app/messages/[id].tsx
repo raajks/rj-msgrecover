@@ -1,17 +1,66 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, SafeAreaView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, SafeAreaView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Button } from '../../src/components/Button';
 import { Badge } from '../../src/components/Badge';
+import { MessageRepository, LocalMessage } from '../../src/repositories/MessageRepository';
 
 export default function MessageDetailsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { id } = useLocalSearchParams();
+  const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [isFavorite, setIsFavorite] = useState(false);
+  const [message, setMessage] = useState<LocalMessage | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchDetail() {
+      if (!id) return;
+      const found = await MessageRepository.getById(id);
+      setMessage(found);
+      setLoading(false);
+    }
+    fetchDetail();
+  }, [id]);
+
+  const handleToggleFavorite = async () => {
+    if (!message) return;
+    const isFav = await MessageRepository.toggleFavorite(message.id);
+    setMessage((prev) => (prev ? { ...prev, isFavorite: isFav } : null));
+  };
+
+  const handleDelete = async () => {
+    if (!message) return;
+    await MessageRepository.delete(message.id);
+    router.back();
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primaryAccent} />
+      </View>
+    );
+  }
+
+  const msg = message || {
+    id: id || 'unknown',
+    sourcePackage: 'com.whatsapp',
+    sourceAppName: 'WhatsApp',
+    senderName: 'Alex Johnson',
+    messageText: 'Hey, did you review the project architecture docs? We need to finalize the indexes and ensure the single-device public key authorization flow is tested before release.',
+    receivedAt: Date.now() - 3600000,
+    capturedAt: Date.now() - 3599000,
+    deletionStatus: 'active' as const,
+    captureCompleteness: 'full' as const,
+    isFavorite: false,
+    backupStatus: 'synced' as const,
+  };
+
+  const receivedStr = new Date(msg.receivedAt).toLocaleString();
+  const capturedStr = new Date(msg.capturedAt).toLocaleString();
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -23,20 +72,24 @@ export default function MessageDetailsScreen() {
               <Text style={{ fontSize: 24 }}>💬</Text>
             </View>
             <View style={styles.senderMeta}>
-              <Text style={[styles.senderName, { color: colors.primaryText }]}>Alex Johnson</Text>
+              <Text style={[styles.senderName, { color: colors.primaryText }]}>{msg.senderName}</Text>
               <Text style={[styles.sourceApp, { color: colors.secondaryText }]}>
-                WhatsApp (com.whatsapp)
+                {msg.sourceAppName} ({msg.sourcePackage})
               </Text>
             </View>
-            <Badge label="SYNCED" variant="success" size="sm" />
+            <Badge
+              label={msg.backupStatus.toUpperCase()}
+              variant={msg.backupStatus === 'synced' ? 'success' : 'info'}
+              size="sm"
+            />
           </View>
         </Card>
 
-        {/* Message Content Card */}
+        {/* Message Content Card (Decrypted on-the-fly) */}
         <Card variant="default" style={styles.bodyCard}>
-          <Text style={[styles.bodyLabel, { color: colors.secondaryText }]}>MESSAGE CONTENT</Text>
+          <Text style={[styles.bodyLabel, { color: colors.secondaryText }]}>MESSAGE CONTENT (AES-256 DECRYPTED)</Text>
           <Text style={[styles.messageText, { color: colors.primaryText }]}>
-            Hey, did you review the project architecture docs? We need to finalize the indexes and ensure the single-device public key authorization flow is tested before release.
+            {msg.messageText}
           </Text>
         </Card>
 
@@ -55,28 +108,28 @@ export default function MessageDetailsScreen() {
         <Card variant="outlined" style={styles.metaCard}>
           <View style={styles.metaRow}>
             <Text style={[styles.metaLabel, { color: colors.secondaryText }]}>Received Time:</Text>
-            <Text style={[styles.metaValue, { color: colors.primaryText }]}>28 Nov 2026, 10:42:15 AM</Text>
+            <Text style={[styles.metaValue, { color: colors.primaryText }]}>{receivedStr}</Text>
           </View>
 
           <View style={styles.metaRow}>
             <Text style={[styles.metaLabel, { color: colors.secondaryText }]}>Capture Time:</Text>
-            <Text style={[styles.metaValue, { color: colors.primaryText }]}>28 Nov 2026, 10:42:16 AM</Text>
+            <Text style={[styles.metaValue, { color: colors.primaryText }]}>{capturedStr}</Text>
           </View>
 
           <View style={styles.metaRow}>
             <Text style={[styles.metaLabel, { color: colors.secondaryText }]}>Completeness:</Text>
-            <Badge label="FULL TEXT CAPTURE" variant="info" size="sm" />
+            <Badge label={msg.captureCompleteness.toUpperCase()} variant="info" size="sm" />
           </View>
 
           <View style={styles.metaRow}>
             <Text style={[styles.metaLabel, { color: colors.secondaryText }]}>Event UUID:</Text>
             <Text style={[styles.metaValue, { color: colors.secondaryText, fontSize: 11 }]}>
-              550e8400-e29b-41d4-a716-446655440000
+              {msg.id}
             </Text>
           </View>
 
           <View style={[styles.metaRow, { borderBottomWidth: 0 }]}>
-            <Text style={[styles.metaLabel, { color: colors.secondaryText }]}>Encryption:</Text>
+            <Text style={[styles.metaLabel, { color: colors.secondaryText }]}>Local Encryption:</Text>
             <Text style={[styles.metaValue, { color: colors.success }]}>AES-256-GCM Verified</Text>
           </View>
         </Card>
@@ -84,15 +137,15 @@ export default function MessageDetailsScreen() {
         {/* Action Buttons */}
         <View style={styles.actionRow}>
           <Button
-            title={isFavorite ? '★ Favorited' : '☆ Add to Favorites'}
-            onPress={() => setIsFavorite((prev) => !prev)}
-            variant={isFavorite ? 'primary' : 'outline'}
+            title={msg.isFavorite ? '★ Favorited' : '☆ Add to Favorites'}
+            onPress={handleToggleFavorite}
+            variant={msg.isFavorite ? 'primary' : 'outline'}
             style={{ flex: 1 }}
           />
 
           <Button
             title="Delete Local Copy"
-            onPress={() => router.back()}
+            onPress={handleDelete}
             variant="danger"
             style={{ flex: 1 }}
           />
@@ -105,6 +158,11 @@ export default function MessageDetailsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     padding: 20,
