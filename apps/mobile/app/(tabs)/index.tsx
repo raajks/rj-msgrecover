@@ -73,6 +73,63 @@ export default function DashboardScreen() {
         </View>
       </Card>
 
+      {/* Quick Test / Demo Simulation Banner */}
+      <TouchableOpacity
+        style={{
+          backgroundColor: '#25D36618',
+          borderColor: '#25D36660',
+          borderWidth: 1,
+          borderRadius: 12,
+          paddingVertical: 12,
+          paddingHorizontal: 16,
+          marginBottom: 16,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+        onPress={async () => {
+          const senders = ['Pooja Sharma', 'Amit Kumar', 'Vikram Singh', 'Neha Gupta', 'Rahul Verma'];
+          const sampleTexts = [
+            'Hey! Can you send the project presentation files?',
+            'Urgent meeting cancelled for today, will talk tomorrow!',
+            'This message was deleted by sender ⚠️',
+            'Did you check the recovered photos from yesterday?',
+            'Payment received successfully! Thank you.',
+          ];
+          const sender = senders[Math.floor(Math.random() * senders.length)];
+          const text = sampleTexts[Math.floor(Math.random() * sampleTexts.length)];
+          const isDel = text.includes('deleted');
+
+          await MessageRepository.save({
+            eventId: 'sim-' + Date.now() + '-' + Math.random().toString(36).substring(7),
+            sourcePackage: 'com.whatsapp',
+            sourceAppName: 'WhatsApp',
+            senderName: sender,
+            messageText: text,
+            messageType: 'text',
+            receivedAt: Date.now() - 60000,
+            capturedAt: Date.now(),
+            deletionStatus: isDel ? 'notification_cancelled_by_system' : 'active',
+            isGroupConversation: false,
+            captureCompleteness: 'full',
+          });
+          await loadData();
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Text style={{ fontSize: 20 }}>💬</Text>
+          <View>
+            <Text style={{ color: colors.primaryText, fontWeight: '700', fontSize: 13 }}>
+              + Simulate Incoming Message (Test/Demo)
+            </Text>
+            <Text style={{ color: colors.secondaryText, fontSize: 11 }}>
+              Tap to simulate an incoming message into encrypted SQLite
+            </Text>
+          </View>
+        </View>
+        <Text style={{ color: '#25D366', fontWeight: 'bold', fontSize: 16 }}>Tap</Text>
+      </TouchableOpacity>
+
       {/* Statistics Grid */}
       <View style={styles.statsGrid}>
         <Card variant="default" style={styles.statCard}>
