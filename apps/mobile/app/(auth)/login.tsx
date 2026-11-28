@@ -81,6 +81,14 @@ export default function LoginScreen() {
             size="lg"
             style={{ marginTop: 8 }}
           />
+
+          <Button
+            title="Continue in 100% Offline Mode"
+            onPress={() => router.replace('/(tabs)')}
+            variant="outline"
+            size="md"
+            style={{ marginTop: 12 }}
+          />
         </View>
 
         <View style={styles.footer}>
