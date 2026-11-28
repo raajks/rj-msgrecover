@@ -13,6 +13,7 @@ node_modules/
 *.key
 *.jks
 *.keystore
+!apps/mobile/android/app/debug.keystore
 
 # Build Outputs
 dist/
