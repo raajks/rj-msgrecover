@@ -5,10 +5,26 @@ import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Button } from '../../src/components/Button';
 import { Badge } from '../../src/components/Badge';
+import { useAuthStore } from '../../src/store/authStore';
 
 export default function AccountSettingsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { user, logout } = useAuthStore();
+
+  const handleLogout = () => {
+    logout();
+    router.replace('/(auth)/login');
+  };
+
+  const displayName = user?.name || 'Device Owner';
+  const displayEmail = user?.email || 'owner@example.com';
+  const initials = displayName
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
@@ -23,11 +39,11 @@ export default function AccountSettingsScreen() {
       <Card variant="outlined" style={styles.profileCard}>
         <View style={styles.profileRow}>
           <View style={[styles.avatarBox, { backgroundColor: colors.primaryAccent }]}>
-            <Text style={styles.avatarText}>RJ</Text>
+            <Text style={styles.avatarText}>{initials || 'RJ'}</Text>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={[styles.userName, { color: colors.primaryText }]}>Device Owner</Text>
-            <Text style={[styles.userEmail, { color: colors.secondaryText }]}>owner@example.com</Text>
+            <Text style={[styles.userName, { color: colors.primaryText }]}>{displayName}</Text>
+            <Text style={[styles.userEmail, { color: colors.secondaryText }]}>{displayEmail}</Text>
             <Badge label="ACTIVE SUBSCRIBER" variant="success" size="sm" style={{ marginTop: 4 }} />
           </View>
         </View>
@@ -53,7 +69,7 @@ export default function AccountSettingsScreen() {
 
       <Button
         title="Log Out of This Device"
-        onPress={() => router.replace('/(auth)/login')}
+        onPress={handleLogout}
         variant="outline"
         style={{ marginTop: 24 }}
       />

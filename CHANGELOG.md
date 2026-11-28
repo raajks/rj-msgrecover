@@ -2,6 +2,22 @@
 
 All notable changes to the RJ MsgRecover project will be documented in this file.
 
+## [0.8.0] - Phase 8: Security, Privacy & Consent Auditing (2026-11-28)
+
+### Added
+- **Backend Privacy & Consent Architecture (`/api/v1/privacy`):**
+  - Explicit consent logging endpoint `POST /api/v1/privacy/consent` enforcing authorized device context and tracking policy/disclosure versions.
+  - Consent audit trail retrieval endpoint `GET /api/v1/privacy/consent/history`.
+  - Data summary endpoint `GET /api/v1/privacy/summary` providing accurate inventory of stored messages, media, and devices.
+  - Machine-readable personal archive export endpoint `GET /api/v1/privacy/export` fulfilling GDPR Article 20 & CCPA data portability requirements.
+  - Irreversible account deletion endpoint `DELETE /api/v1/privacy/account` fulfilling Google Play Account Deletion requirements: cascades deletion to Cloudinary assets, MongoDB messages, media records, device records, sync logs, consent logs, and user profile.
+- **Mobile Privacy Service & Settings Wiring:**
+  - Implemented `PrivacyService.ts` for consent audit recording, data export, and account deletion.
+  - Connected `apps/mobile/app/settings/privacy.tsx` to live export and deletion flows.
+  - Connected `apps/mobile/app/settings/account.tsx` to live authenticated user state from `useAuthStore` with clean session termination.
+- **Test Automation:**
+  - 6 new automated tests in `apps/backend/tests/privacy.test.ts` (32 backend tests passing, 49 total tests passing across monorepo).
+
 ## [0.7.0] - Phase 7: Media Archive System & Viewers (2026-11-28)
 
 ### Added

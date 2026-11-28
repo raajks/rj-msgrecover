@@ -5,6 +5,7 @@ import { devicesRouter } from '../modules/devices/devices.routes.js';
 import { messagesRouter } from '../modules/messages/messages.routes.js';
 import { mediaRouter } from '../modules/media/media.routes.js';
 import { syncRouter } from '../modules/sync/sync.routes.js';
+import { privacyRouter } from '../modules/privacy/privacy.routes.js';
 import { sendSuccess } from '../utils/response.js';
 
 export const apiRouter = Router();
@@ -18,6 +19,7 @@ apiRouter.use('/devices', devicesRouter);
 apiRouter.use('/messages', messagesRouter);
 apiRouter.use('/media', mediaRouter);
 apiRouter.use('/sync', syncRouter);
+apiRouter.use('/privacy', privacyRouter);
 
 // API Documentation / root directory
 apiRouter.get('/', (_req: Request, res: Response) => {
@@ -62,7 +64,13 @@ apiRouter.get('/', (_req: Request, res: Response) => {
         log: 'POST /api/v1/sync/log',
         logs: 'GET /api/v1/sync/logs',
       },
-      privacy: '/api/v1/privacy',
+      privacy: {
+        consent: 'POST /api/v1/privacy/consent',
+        consentHistory: 'GET /api/v1/privacy/consent/history',
+        summary: 'GET /api/v1/privacy/summary',
+        export: 'GET /api/v1/privacy/export',
+        deleteAccount: 'DELETE /api/v1/privacy/account',
+      },
     },
   }, 'API root endpoint');
 });
