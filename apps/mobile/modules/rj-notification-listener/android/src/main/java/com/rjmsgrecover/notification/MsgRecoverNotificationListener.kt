@@ -1,6 +1,7 @@
 package com.rjmsgrecover.notification
 
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import java.util.Collections

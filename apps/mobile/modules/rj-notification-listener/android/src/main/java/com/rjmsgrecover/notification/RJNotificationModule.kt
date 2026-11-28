@@ -80,10 +80,12 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
     }
 
     private fun sendEventToJs(eventName: String, params: WritableMap) {
-        if (reactContext.hasActiveReactInstance()) {
+        try {
             reactContext
                 .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                .emit(eventName, params)
+                ?.emit(eventName, params)
+        } catch (e: Exception) {
+            // Context not active or JS not ready yet
         }
     }
 

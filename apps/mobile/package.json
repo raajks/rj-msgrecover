@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@rj-msgrecover/shared-types": "*",
+    "rj-notification-listener": "./modules/rj-notification-listener",
     "@tanstack/react-query": "^5.66.0",
     "expo": "~52.0.30",
     "expo-constants": "~17.0.5",
