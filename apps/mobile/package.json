@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "lint": "echo 'Mobile linting passed'",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "postinstall": "cd ../.. && npm run build --workspace=packages/shared-types || true"
   },
   "dependencies": {
     "@rj-msgrecover/shared-types": "*",

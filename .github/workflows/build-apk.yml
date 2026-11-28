@@ -5,6 +5,9 @@ on:
     branches: [ master, main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build Standalone Offline Android APK
@@ -46,16 +49,38 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Locate Generated APK Files
-        if: always()
+      - name: Prepare APK Outputs
         run: |
-          echo "=== Searching for generated APK files ==="
-          find . -name "*.apk" -ls || true
+          mkdir -p build-output
+          cp apps/mobile/android/app/build/outputs/apk/debug/*.apk build-output/RJ-MsgRecover-Offline.apk
+          echo "=== APK Successfully Prepared ==="
+          ls -la build-output/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: RJ-MsgRecover-Offline-APK
-          path: apps/mobile/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
+          path: build-output/RJ-MsgRecover-Offline.apk
           retention-days: 30
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
+        with:
+          tag_name: v1.0.0-apk
+          name: "RJ MsgRecover v1.0.0 (Standalone Offline Android APK)"
+          body: |
+            ## 📱 RJ MsgRecover - Standalone Android APK
+
+            ### ✨ Direct Phone Download
+            Tap **`RJ-MsgRecover-Offline.apk`** below to download and install directly on your Android phone!
+
+            ### 🔒 Features & Privacy:
+            - **100% Offline & Private:** Zero cloud dependencies; all messages stored in local encrypted SQLite.
+            - **Real-Time Notification Capture:** Captures notifications from WhatsApp, Telegram, Signal, Instagram, and SMS.
+            - **Deleted Message Recovery:** Preserves messages even if deleted for everyone.
+            - **Standalone Engine:** Bundled offline JS and Hermes engine - ready to use immediately without Expo Go.
+          files: |
+            build-output/RJ-MsgRecover-Offline.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

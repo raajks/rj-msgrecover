@@ -2,6 +2,7 @@
   "name": "rj-notification-listener",
   "platforms": ["android"],
   "android": {
-    "package": "com.rjmsgrecover.notification"
+    "package": "com.rjmsgrecover.notification",
+    "reactPackageClass": "com.rjmsgrecover.notification.RJNotificationPackage"
   }
 }
