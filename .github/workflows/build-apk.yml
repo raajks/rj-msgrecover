@@ -36,23 +36,26 @@ jobs:
       - name: Build Shared Types Package
         run: npm run build --workspace=packages/shared-types
 
+      - name: Make Hermes Compiler Executable
+        run: |
+          chmod -R +x node_modules/react-native/sdks/hermesc/ || true
+
       - name: Build Standalone Offline Android APK
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build-output.log
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Locate Generated APK Files
+        if: always()
+        run: |
+          echo "=== Searching for generated APK files ==="
+          find . -name "*.apk" -ls || true
 
       - name: Upload APK Artifact
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: RJ-MsgRecover-Offline-APK
           path: apps/mobile/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
           retention-days: 30
-
-      - name: Upload Build Log on Failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-failure-log
-          path: apps/mobile/android/build-output.log
