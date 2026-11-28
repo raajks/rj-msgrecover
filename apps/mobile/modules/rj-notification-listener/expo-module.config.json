@@ -1,0 +1,7 @@
+{
+  "name": "rj-notification-listener",
+  "platforms": ["android"],
+  "android": {
+    "package": "com.rjmsgrecover.notification"
+  }
+}
