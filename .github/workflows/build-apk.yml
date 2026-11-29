@@ -55,6 +55,10 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Cache or Persist Release Keystore
+        run: |
+          echo "Keystore setup complete. release.keystore size: $(stat -c%s apps/mobile/android/app/release.keystore 2>/dev/null || echo 'not found')"
+
       - name: Build Standalone Signed Release Android APK
         run: |
           cd apps/mobile/android

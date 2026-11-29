@@ -37,9 +37,14 @@ const RJNotificationNativeModule = NativeModules.RJNotificationModule
       }
     );
 
-const eventEmitter = NativeModules.RJNotificationModule
-  ? new NativeEventEmitter(NativeModules.RJNotificationModule)
-  : null;
+let eventEmitter: NativeEventEmitter | null = null;
+try {
+  if (NativeModules.RJNotificationModule) {
+    eventEmitter = new NativeEventEmitter(NativeModules.RJNotificationModule);
+  }
+} catch (e) {
+  console.warn('Could not initialize NativeEventEmitter for RJNotificationModule:', e);
+}
 
 export const RJNotificationListener = {
   isPermissionGranted(): Promise<boolean> {
@@ -71,13 +76,23 @@ export const RJNotificationListener = {
     listener: (event: CapturedNotificationEvent) => void
   ): EmitterSubscription | null {
     if (!eventEmitter) return null;
-    return eventEmitter.addListener('onNotificationCaptured', listener);
+    try {
+      return eventEmitter.addListener('onNotificationCaptured', listener);
+    } catch (err) {
+      console.warn('Failed to register notification captured listener:', err);
+      return null;
+    }
   },
 
   addRemovalListener(
     listener: (event: CapturedNotificationEvent) => void
   ): EmitterSubscription | null {
     if (!eventEmitter) return null;
-    return eventEmitter.addListener('onNotificationRemoved', listener);
+    try {
+      return eventEmitter.addListener('onNotificationRemoved', listener);
+    } catch (err) {
+      console.warn('Failed to register notification removal listener:', err);
+      return null;
+    }
   },
 };

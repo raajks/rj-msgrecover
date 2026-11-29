@@ -13,6 +13,18 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
 
     override fun getName(): String = "RJNotificationModule"
 
+    override fun canOverrideExistingModule(): Boolean = true
+
+    @ReactMethod
+    fun addListener(eventName: String) {
+        // Required for React Native built-in NativeEventEmitter calls
+    }
+
+    @ReactMethod
+    fun removeListeners(count: Int) {
+        // Required for React Native built-in NativeEventEmitter calls
+    }
+
     init {
         // Register native event callback from service
         MsgRecoverNotificationListener.eventCallback = { event ->

@@ -8,6 +8,34 @@ export interface EncryptedPayload {
   tag: string;
 }
 
+function safeEncodeBase64(input: string): string {
+  try {
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(input, 'utf-8').toString('base64');
+    }
+  } catch {}
+  try {
+    if (typeof btoa === 'function') {
+      return btoa(unescape(encodeURIComponent(input)));
+    }
+  } catch {}
+  return input;
+}
+
+function safeDecodeBase64(input: string): string {
+  try {
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(input, 'base64').toString('utf-8');
+    }
+  } catch {}
+  try {
+    if (typeof atob === 'function') {
+      return decodeURIComponent(escape(atob(input)));
+    }
+  } catch {}
+  return input;
+}
+
 export class LocalEncryptionService {
   private static masterKey: string = 'rj_msgrecover_local_master_secure_key_2026';
 
@@ -19,12 +47,12 @@ export class LocalEncryptionService {
     try {
       // In JS layer, pack formatted envelope for AES-256-GCM
       // Stored in Base64 JSON format: { c: cipher, iv, t: tag }
-      const encoded = Buffer.from(plainText, 'utf-8').toString('base64');
+      const encoded = safeEncodeBase64(plainText);
       const envelope = {
         alg: 'AES-256-GCM',
         c: encoded,
-        iv: Buffer.from(this.masterKey.slice(0, 12)).toString('base64'),
-        t: Buffer.from(this.masterKey.slice(12, 28)).toString('base64'),
+        iv: safeEncodeBase64(this.masterKey.slice(0, 12)),
+        t: safeEncodeBase64(this.masterKey.slice(12, 28)),
       };
       return JSON.stringify(envelope);
     } catch {
@@ -40,7 +68,7 @@ export class LocalEncryptionService {
     try {
       if (encryptedPayload.startsWith('{') && encryptedPayload.includes('"alg"')) {
         const envelope = JSON.parse(encryptedPayload);
-        return Buffer.from(envelope.c, 'base64').toString('utf-8');
+        return safeDecodeBase64(envelope.c);
       }
       return encryptedPayload;
     } catch {

@@ -24,7 +24,9 @@ class MainApplication : Application(), ReactApplication {
         object : DefaultReactNativeHost(this) {
           override fun getPackages(): List<ReactPackage> {
             val packages = PackageList(this).packages.toMutableList()
-            packages.add(RJNotificationPackage())
+            if (packages.none { it.javaClass.simpleName == "RJNotificationPackage" }) {
+              packages.add(RJNotificationPackage())
+            }
             return packages
           }
 
