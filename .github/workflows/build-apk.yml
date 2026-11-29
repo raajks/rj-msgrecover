@@ -59,20 +59,25 @@ jobs:
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log
-
-      - name: Upload Build Log on Failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gradle-build-log
-          path: apps/mobile/android/gradle-build.log
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Prepare APK Outputs
         run: |
           mkdir -p build-output
-          cp apps/mobile/android/app/build/outputs/apk/release/*.apk build-output/RJ-MsgRecover.apk
-          cp build-output/RJ-MsgRecover.apk build-output/RJ-MsgRecover-Offline.apk
+          echo "=== Searching for generated APK files ==="
+          find apps/mobile/android/app/build/outputs/ -name "*.apk" -ls
+          # Pick the release APK (or first APK found)
+          APK_FILE=$(find apps/mobile/android/app/build/outputs/ -name "*release*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            APK_FILE=$(find apps/mobile/android/app/build/outputs/ -name "*.apk" | head -n 1)
+          fi
+          if [ -z "$APK_FILE" ]; then
+            echo "Error: No APK found under apps/mobile/android/app/build/outputs/"
+            exit 1
+          fi
+          echo "Found APK: $APK_FILE"
+          cp "$APK_FILE" build-output/RJ-MsgRecover.apk
+          cp "$APK_FILE" build-output/RJ-MsgRecover-Offline.apk
           echo "=== Release APK Successfully Prepared ==="
           ls -la build-output/
 
