@@ -17,6 +17,15 @@ export interface CapturedNotificationEvent {
   attachmentMimeType?: string;
 }
 
+export interface WhatsAppStatusItem {
+  id: string;
+  uri: string;
+  fileName: string;
+  type: 'image' | 'video';
+  timestamp: number;
+  size: number;
+}
+
 const LINKING_ERROR =
   `The package 'rj-notification-listener' doesn't seem to be linked. Make sure: \n\n` +
   Platform.select({ ios: "- You are not running on iOS (Android only)\n", default: '' }) +
@@ -77,6 +86,20 @@ export const RJNotificationListener = {
       return Promise.resolve([]);
     }
     return RJNotificationNativeModule.drainPendingEvents();
+  },
+
+  getWhatsAppStatuses(): Promise<WhatsAppStatusItem[]> {
+    if (Platform.OS !== 'android' || !RJNotificationNativeModule.getWhatsAppStatuses) {
+      return Promise.resolve([]);
+    }
+    return RJNotificationNativeModule.getWhatsAppStatuses();
+  },
+
+  saveStatusToGallery(filePath: string): Promise<string> {
+    if (Platform.OS !== 'android' || !RJNotificationNativeModule.saveStatusToGallery) {
+      return Promise.resolve('');
+    }
+    return RJNotificationNativeModule.saveStatusToGallery(filePath);
   },
 
   addNotificationListener(

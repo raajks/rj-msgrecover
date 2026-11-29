@@ -2,11 +2,14 @@ package com.rjmsgrecover.notification
 
 import android.content.ComponentName
 import android.content.Intent
+import android.media.MediaScannerConnection
+import android.os.Environment
 import android.provider.Settings
 import android.text.TextUtils
 import androidx.core.app.NotificationManagerCompat
 import com.facebook.react.bridge.*
 import com.facebook.react.modules.core.DeviceEventManagerModule
+import java.io.File
 
 class RJNotificationModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
@@ -106,6 +109,66 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
             promise.resolve(true)
         } catch (e: Exception) {
             promise.reject("SET_PACKAGES_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
+    fun getWhatsAppStatuses(promise: Promise) {
+        try {
+            val statusPaths = listOf(
+                "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/.Statuses",
+                "/storage/emulated/0/WhatsApp/Media/.Statuses",
+                "/storage/emulated/0/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses"
+            )
+            val result = Arguments.createArray()
+            for (path in statusPaths) {
+                val dir = File(path)
+                if (dir.exists() && dir.isDirectory) {
+                    val files = dir.listFiles { f ->
+                        f.isFile && (f.extension.equals("jpg", true) || f.extension.equals("png", true) || f.extension.equals("mp4", true))
+                    }
+                    files?.sortedByDescending { it.lastModified() }?.forEach { file ->
+                        val map = Arguments.createMap().apply {
+                            putString("id", file.name)
+                            putString("uri", "file://${file.absolutePath}")
+                            putString("fileName", file.name)
+                            putString("type", if (file.extension.equals("mp4", true)) "video" else "image")
+                            putDouble("timestamp", file.lastModified().toDouble())
+                            putDouble("size", file.length().toDouble())
+                        }
+                        result.pushMap(map)
+                    }
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("STATUS_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
+    fun saveStatusToGallery(filePath: String, promise: Promise) {
+        try {
+            val sourceFile = File(filePath.removePrefix("file://"))
+            if (!sourceFile.exists()) {
+                promise.reject("FILE_NOT_FOUND", "Source file does not exist")
+                return
+            }
+            val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val targetDir = File(downloadDir, "RJ_MsgRecover_Statuses")
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val targetFile = File(targetDir, sourceFile.name)
+            sourceFile.copyTo(targetFile, overwrite = true)
+
+            MediaScannerConnection.scanFile(
+                reactContext,
+                arrayOf(targetFile.absolutePath),
+                null,
+                null
+            )
+            promise.resolve(targetFile.absolutePath)
+        } catch (e: Exception) {
+            promise.reject("SAVE_ERROR", e.message)
         }
     }
 

@@ -57,6 +57,14 @@ export class NotificationService {
     return RJNotificationListener.setSupportedPackages(packages);
   }
 
+  static async getWhatsAppStatuses() {
+    return RJNotificationListener.getWhatsAppStatuses();
+  }
+
+  static async saveStatusToGallery(filePath: string): Promise<string> {
+    return RJNotificationListener.saveStatusToGallery(filePath);
+  }
+
   static subscribe(callback: (event: CapturedNotificationEvent) => void): () => void {
     this.subscribers.add(callback);
     return () => {

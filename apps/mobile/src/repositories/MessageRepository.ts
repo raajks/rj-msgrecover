@@ -45,6 +45,22 @@ export interface ConversationGroup {
   totalMessages: number;
 }
 
+export interface ConversationThread {
+  id: string;
+  title: string;
+  senderName: string;
+  sourcePackage: string;
+  sourceAppName: string;
+  isGroup: boolean;
+  lastMessageText: string;
+  lastMessageType: 'text' | 'media' | 'system';
+  lastAttachmentUri?: string;
+  lastReceivedAt: number;
+  totalMessages: number;
+  hasMedia: boolean;
+  messages: LocalMessage[];
+}
+
 export interface ArchiveStats {
   totalMessages: number;
   todayMessages: number;
@@ -220,27 +236,7 @@ export class MessageRepository {
           const target = filters.sourcePackage.toLowerCase();
           const pkgLower = msg.sourcePackage.toLowerCase();
           const appNameLower = msg.sourceAppName.toLowerCase();
-
-          let matches = pkgLower.includes(target) || appNameLower.includes(target);
-          if (!matches) {
-            if (target === 'messaging' || target === 'messages' || target === 'sms') {
-              matches =
-                pkgLower.includes('messaging') ||
-                pkgLower.includes('mms') ||
-                pkgLower.includes('sms') ||
-                appNameLower.includes('message') ||
-                appNameLower.includes('sms');
-            } else if (target === 'whatsapp') {
-              matches = pkgLower.includes('whatsapp') || appNameLower.includes('whatsapp');
-            } else if (target === 'snapchat') {
-              matches = pkgLower.includes('snapchat') || appNameLower.includes('snapchat');
-            } else if (target === 'telegram') {
-              matches = pkgLower.includes('telegram') || appNameLower.includes('telegram');
-            } else if (target === 'instagram') {
-              matches = pkgLower.includes('instagram') || appNameLower.includes('instagram');
-            }
-          }
-          if (!matches) {
+          if (!pkgLower.includes(target) && !appNameLower.includes(target)) {
             return false;
           }
         }
@@ -318,6 +314,58 @@ export class MessageRepository {
       Date.now(),
       id
     );
+  }
+
+  static async getConversations(filters: MessageFilters = {}): Promise<ConversationThread[]> {
+    const allMessages = await this.getAll(filters);
+    const groupsMap = new Map<string, LocalMessage[]>();
+
+    for (const msg of allMessages) {
+      const isGroup = msg.isGroupConversation || !!msg.conversationTitle;
+      const groupKey = isGroup && msg.conversationTitle
+        ? `${msg.sourcePackage}:::group:::${msg.conversationTitle}`
+        : `${msg.sourcePackage}:::user:::${msg.senderName}`;
+
+      if (!groupsMap.has(groupKey)) {
+        groupsMap.set(groupKey, []);
+      }
+      groupsMap.get(groupKey)!.push(msg);
+    }
+
+    const threads: ConversationThread[] = [];
+
+    for (const [key, msgs] of groupsMap.entries()) {
+      msgs.sort((a, b) => a.receivedAt - b.receivedAt);
+      const latest = msgs[msgs.length - 1];
+      const isGroup = key.includes(':::group:::');
+      const title = latest.conversationTitle || latest.senderName;
+      const hasMedia = msgs.some((m) => !!m.attachmentUri || m.messageType === 'media');
+
+      threads.push({
+        id: encodeURIComponent(key),
+        title,
+        senderName: latest.senderName,
+        sourcePackage: latest.sourcePackage,
+        sourceAppName: latest.sourceAppName,
+        isGroup,
+        lastMessageText: latest.messageText || (latest.attachmentUri ? '📷 Photo' : ''),
+        lastMessageType: latest.messageType,
+        lastAttachmentUri: latest.attachmentUri,
+        lastReceivedAt: latest.receivedAt,
+        totalMessages: msgs.length,
+        hasMedia,
+        messages: msgs,
+      });
+    }
+
+    threads.sort((a, b) => b.lastReceivedAt - a.lastReceivedAt);
+    return threads;
+  }
+
+  static async getConversationById(encodedId: string): Promise<ConversationThread | null> {
+    const targetKey = decodeURIComponent(encodedId);
+    const conversations = await this.getConversations();
+    return conversations.find((c) => decodeURIComponent(c.id) === targetKey) || null;
   }
 
   static async getStats(): Promise<ArchiveStats> {
