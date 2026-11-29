@@ -126,10 +126,9 @@ android {
             crunchPngs false
         }
     }
-    lint {
+    lintOptions {
         abortOnError false
         checkReleaseBuilds false
-        checkDependencies false
     }
     packagingOptions {
         jniLibs {

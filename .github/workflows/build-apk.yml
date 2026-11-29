@@ -59,7 +59,11 @@ jobs:
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log || {
+            ERR=$(tail -n 25 /tmp/gradle.log | tr '\n' ' ' | sed 's/"//g')
+            echo "::error title=GradleAssembleReleaseError::$ERR"
+            exit 1
+          }
 
       - name: Prepare APK Outputs
         run: |
