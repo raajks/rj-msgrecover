@@ -43,20 +43,30 @@ jobs:
         run: |
           chmod -R +x node_modules/react-native/sdks/hermesc/ || true
           if [ ! -f apps/mobile/android/app/release.keystore ]; then
-            keytool -genkeypair -v -storetype PKCS12 -keystore apps/mobile/android/app/release.keystore \
-              -alias rjmsgrecover -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass rjmsgrecover2026 -keypass rjmsgrecover2026 \
-              -dname "CN=RJ MsgRecover, OU=Security, O=RJ Technologies, L=New Delhi, ST=Delhi, C=IN"
+            keytool -genkey -v -keystore apps/mobile/android/app/release.keystore \
+              -storepass rjmsgrecover2026 -keypass rjmsgrecover2026 -alias rjmsgrecover \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=RJ MsgRecover, OU=Mobile, O=RJ, L=Delhi, S=Delhi, C=IN"
           fi
           if [ ! -f apps/mobile/android/app/debug.keystore ]; then
-            keytool -genkey -v -keystore apps/mobile/android/app/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            keytool -genkey -v -keystore apps/mobile/android/app/debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Build Standalone Signed Release Android APK
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Upload Build Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: apps/mobile/android/gradle-build.log
 
       - name: Prepare APK Outputs
         run: |
