@@ -46,7 +46,7 @@ jobs:
             keytool -genkey -v -keystore apps/mobile/android/app/release.keystore \
               -storepass rjmsgrecover2026 -keypass rjmsgrecover2026 -alias rjmsgrecover \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=RJ MsgRecover, OU=Mobile, O=RJ, L=Delhi, S=Delhi, C=IN"
+              -dname "CN=RJ MsgRecover,OU=Mobile,O=RJ,L=Delhi,ST=Delhi,C=IN"
           fi
           if [ ! -f apps/mobile/android/app/debug.keystore ]; then
             keytool -genkey -v -keystore apps/mobile/android/app/debug.keystore \
@@ -59,11 +59,20 @@ jobs:
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log || {
-            ERR=$(tail -n 25 /tmp/gradle.log | tr '\n' ' ' | sed 's/"//g')
-            echo "::error title=GradleAssembleReleaseError::$ERR"
-            exit 1
-          }
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle_full.log
+
+      - name: Push Error Log If Failed
+        if: failure()
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b build-log-branch
+          mkdir -p ci-logs
+          tail -n 150 /tmp/gradle_full.log > ci-logs/gradle-error.txt || true
+          git add ci-logs/gradle-error.txt
+          git commit -m "ci: upload gradle error log" || true
+          git push -f origin build-log-branch || true
 
       - name: Prepare APK Outputs
         run: |
