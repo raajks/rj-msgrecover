@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, Dimensions, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Button } from '../../src/components/Button';
@@ -67,9 +67,17 @@ export default function OnboardingScreen() {
             { backgroundColor: colors.surface, borderColor: colors.cardBorder },
           ]}
         >
-          <View style={[styles.iconCircle, { backgroundColor: colors.primaryAccent }]}>
-            <Text style={styles.iconText}>{currentSlide === 0 ? '📥' : currentSlide === 1 ? '🛡️' : '🔐'}</Text>
-          </View>
+          {currentSlide === 0 ? (
+            <Image
+              source={require('../../assets/logo.png')}
+              style={{ width: 84, height: 84, borderRadius: 20 }}
+              resizeMode="contain"
+            />
+          ) : (
+            <View style={[styles.iconCircle, { backgroundColor: colors.primaryAccent }]}>
+              <Text style={styles.iconText}>{currentSlide === 1 ? '🛡️' : '🔐'}</Text>
+            </View>
+          )}
         </View>
 
         <Text style={[styles.title, { color: colors.primaryText }]}>{slide.title}</Text>

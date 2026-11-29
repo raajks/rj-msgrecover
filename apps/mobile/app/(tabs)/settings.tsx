@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
@@ -97,10 +97,14 @@ export default function SettingsHubScreen() {
 
       <Card variant="default" style={styles.menuItem}>
         <View style={styles.menuRow}>
-          <Text style={styles.menuIcon}>ℹ️</Text>
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.aboutLogo}
+            resizeMode="contain"
+          />
           <View style={styles.menuTextCol}>
             <Text style={[styles.menuTitle, { color: colors.primaryText }]}>RJ MsgRecover</Text>
-            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>v1.0.0 (Production Release Candidate)</Text>
+            <Text style={[styles.menuSub, { color: colors.secondaryText }]}>v1.0.0 (Encrypted Offline Edition)</Text>
           </View>
         </View>
       </Card>
@@ -167,6 +171,11 @@ const styles = StyleSheet.create({
   },
   menuIcon: {
     fontSize: 20,
+  },
+  aboutLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
   },
   menuTextCol: {
     flex: 1,

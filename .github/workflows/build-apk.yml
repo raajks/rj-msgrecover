@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Standalone Offline Android APK
+    name: Build Standalone Signed Release Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -39,31 +39,38 @@ jobs:
       - name: Build Shared Types Package
         run: npm run build --workspace=packages/shared-types
 
-      - name: Make Hermes Compiler Executable
+      - name: Make Hermes Compiler Executable & Prepare Keystores
         run: |
           chmod -R +x node_modules/react-native/sdks/hermesc/ || true
+          if [ ! -f apps/mobile/android/app/release.keystore ]; then
+            keytool -genkeypair -v -storetype PKCS12 -keystore apps/mobile/android/app/release.keystore \
+              -alias rjmsgrecover -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass rjmsgrecover2026 -keypass rjmsgrecover2026 \
+              -dname "CN=RJ MsgRecover, OU=Security, O=RJ Technologies, L=New Delhi, ST=Delhi, C=IN"
+          fi
           if [ ! -f apps/mobile/android/app/debug.keystore ]; then
             keytool -genkey -v -keystore apps/mobile/android/app/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build Standalone Offline Android APK
+      - name: Build Standalone Signed Release Android APK
         run: |
           cd apps/mobile/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Prepare APK Outputs
         run: |
           mkdir -p build-output
-          cp apps/mobile/android/app/build/outputs/apk/debug/*.apk build-output/RJ-MsgRecover-Offline.apk
-          echo "=== APK Successfully Prepared ==="
+          cp apps/mobile/android/app/build/outputs/apk/release/*.apk build-output/RJ-MsgRecover.apk
+          cp build-output/RJ-MsgRecover.apk build-output/RJ-MsgRecover-Offline.apk
+          echo "=== Release APK Successfully Prepared ==="
           ls -la build-output/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RJ-MsgRecover-Offline-APK
-          path: build-output/RJ-MsgRecover-Offline.apk
+          name: RJ-MsgRecover-Release-APK
+          path: build-output/RJ-MsgRecover.apk
           retention-days: 30
 
       - name: Publish to GitHub Releases
@@ -72,15 +79,20 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete v1.0.0-apk --yes --cleanup-tag || true
-          gh release create v1.0.0-apk build-output/RJ-MsgRecover-Offline.apk \
-            --title "RJ MsgRecover v1.0.0 (Standalone Offline Android APK)" \
-            --notes "## 📱 RJ MsgRecover - Standalone Android APK
+          gh release create v1.0.0-apk build-output/RJ-MsgRecover.apk build-output/RJ-MsgRecover-Offline.apk \
+            --title "RJ MsgRecover v1.0.0 (Signed Standalone Release APK)" \
+            --notes "## 📱 RJ MsgRecover - Official Signed Release APK
 
             ### ✨ Direct Phone Download
-            Tap **RJ-MsgRecover-Offline.apk** below to download and install directly on your Android phone!
+            Tap **RJ-MsgRecover.apk** below to download and install directly on your Android phone!
+
+            ### 🛡️ Clean Release Verification:
+            - **Signed Production Binary:** Built with \`assembleRelease\` and signed with custom release keystore (\`debuggable=false\`).
+            - **No Malicious Overlays:** Removed \`SYSTEM_ALERT_WINDOW\` and deprecated storage permissions that triggered antivirus heuristics.
+            - **Brand New Neon Icon:** High-resolution RJ MsgRecover neon icon embedded across adaptive icons, splash screens, and UI.
 
             ### 🔒 Features & Privacy:
-            - **100% Offline & Private:** Zero cloud dependencies; all messages stored in local encrypted SQLite.
+            - **100% Offline & Private:** Zero cloud dependencies; all notifications stored in encrypted local SQLite.
             - **Real-Time Notification Capture:** Captures notifications from WhatsApp, Telegram, Signal, Instagram, and SMS.
             - **Deleted Message Recovery:** Preserves messages even if deleted for everyone.
             - **Standalone Engine:** Bundled offline JS and Hermes engine - ready to use immediately without Expo Go."

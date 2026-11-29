@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
@@ -44,9 +44,16 @@ export default function DashboardScreen() {
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
       {/* Top Welcome Bar */}
       <View style={styles.topBar}>
-        <View>
-          <Text style={[styles.appTitle, { color: colors.primaryText }]}>RJ MsgRecover</Text>
-          <Text style={[styles.appTagline, { color: colors.secondaryText }]}>Your Messages. Preserved.</Text>
+        <View style={styles.topBarLeft}>
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
+          <View>
+            <Text style={[styles.appTitle, { color: colors.primaryText }]}>RJ MsgRecover</Text>
+            <Text style={[styles.appTagline, { color: colors.secondaryText }]}>Your Messages. Preserved.</Text>
+          </View>
         </View>
 
         <TouchableOpacity
@@ -262,6 +269,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 20,
+  },
+  topBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  headerLogo: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
   },
   appTitle: {
     fontSize: 24,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Input } from '../../src/components/Input';
@@ -44,7 +44,12 @@ export default function RegisterScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Badge label="NEW ACCOUNT" variant="info" />
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Badge label="RJ MSGRECOVER" variant="info" />
           <Text style={[styles.title, { color: colors.primaryText }]}>Create Account</Text>
           <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
             Securely register your single authorized capture device with RJ MsgRecover.
@@ -131,6 +136,12 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 20,
+  },
+  logo: {
+    width: 72,
+    height: 72,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   title: {
     fontSize: 30,

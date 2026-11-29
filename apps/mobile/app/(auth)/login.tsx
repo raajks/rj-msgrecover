@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Input } from '../../src/components/Input';
@@ -34,7 +34,12 @@ export default function LoginScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Badge label="ACCOUNT ACCESS" variant="info" />
+          <Image
+            source={require('../../assets/logo.png')}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+          <Badge label="RJ MSGRECOVER" variant="info" />
           <Text style={[styles.title, { color: colors.primaryText }]}>Welcome Back</Text>
           <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
             Log in to manage your encrypted archive and cloud backup synchronization.
@@ -115,6 +120,12 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 28,
+  },
+  logo: {
+    width: 72,
+    height: 72,
+    borderRadius: 16,
+    marginBottom: 16,
   },
   title: {
     fontSize: 30,
