@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { DarkThemeColors } from '../src/theme/colors';
 
 export default function SplashScreen() {
@@ -9,18 +10,22 @@ export default function SplashScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.logoContainer}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>RJ</Text>
-        </View>
+        <Image
+          source={require('../assets/logo.png')}
+          style={styles.logoImage}
+          resizeMode="contain"
+        />
         <Text style={styles.title}>RJ MsgRecover</Text>
         <Text style={styles.tagline}>Your Messages. Preserved.</Text>
       </View>
 
       <View style={styles.disclaimerContainer}>
-        <Text style={styles.disclaimerTitle}>Legitimate Personal Archive</Text>
+        <View style={styles.disclaimerHeader}>
+          <Ionicons name="shield-checkmark" size={20} color={DarkThemeColors.primaryAccent} style={{ marginRight: 8 }} />
+          <Text style={styles.disclaimerTitle}>Legitimate Personal Archive</Text>
+        </View>
         <Text style={styles.disclaimerText}>
-          Captures accessible notifications from your selected messaging apps with full transparency.
-          Encrypted, private, and device-bound.
+          Real-time notification capture with local AES-256 encryption & optional online MongoDB Atlas cloud synchronization.
         </Text>
       </View>
 
@@ -30,6 +35,7 @@ export default function SplashScreen() {
         onPress={() => router.replace('/(tabs)')}
       >
         <Text style={styles.ctaButtonText}>Enter Dashboard</Text>
+        <Ionicons name="arrow-forward" size={18} color="#FFFFFF" style={{ marginLeft: 8 }} />
       </TouchableOpacity>
     </View>
   );
@@ -47,25 +53,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 80,
   },
-  badge: {
-    width: 68,
-    height: 68,
-    borderRadius: 20,
-    backgroundColor: DarkThemeColors.primaryAccent,
-    alignItems: 'center',
-    justifyContent: 'center',
+  logoImage: {
+    width: 88,
+    height: 88,
+    borderRadius: 22,
     marginBottom: 18,
-    shadowColor: DarkThemeColors.primaryAccent,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  badgeText: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 1,
   },
   title: {
     fontSize: 30,
@@ -85,11 +77,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: DarkThemeColors.cardBorder,
   },
+  disclaimerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
   disclaimerTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: DarkThemeColors.primaryAccent,
-    marginBottom: 6,
   },
   disclaimerText: {
     fontSize: 13,
@@ -98,6 +94,9 @@ const styles = StyleSheet.create({
   },
   ctaButton: {
     backgroundColor: DarkThemeColors.primaryAccent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: 'center',

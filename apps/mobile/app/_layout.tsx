@@ -2,8 +2,9 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeContext';
+import { NotificationService } from '../src/services/NotificationService';
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
@@ -51,6 +52,11 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [queryClient] = useState(() => new QueryClient());
+
+  useEffect(() => {
+    // Initialize notification listener service on app startup
+    NotificationService.init();
+  }, []);
 
   return (
     <SafeAreaProvider>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
@@ -14,7 +15,7 @@ export default function MediaHubScreen() {
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.primaryText }]}>Media Archive</Text>
         <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
-          Legitimately accessible attachments preserved with encryption
+          Legitimately accessible attachments preserved with AES-256 encryption
         </Text>
       </View>
 
@@ -24,14 +25,14 @@ export default function MediaHubScreen() {
         style={styles.categoryCard}
       >
         <View style={styles.cardRow}>
-          <View style={[styles.iconBox, { backgroundColor: colors.elevatedSurface }]}>
-            <Text style={{ fontSize: 26 }}>🖼️</Text>
+          <View style={[styles.iconBox, { backgroundColor: colors.primaryAccent + '15' }]}>
+            <Ionicons name="images" size={24} color={colors.primaryAccent} />
           </View>
           <View style={styles.textCol}>
             <Text style={[styles.categoryTitle, { color: colors.primaryText }]}>Images</Text>
             <Text style={[styles.categorySub, { color: colors.secondaryText }]}>JPG, PNG, WebP attachments</Text>
           </View>
-          <Badge label="48 Files" variant="info" size="sm" />
+          <Badge label="Encrypted" variant="info" size="sm" />
         </View>
       </Card>
 
@@ -41,14 +42,14 @@ export default function MediaHubScreen() {
         style={styles.categoryCard}
       >
         <View style={styles.cardRow}>
-          <View style={[styles.iconBox, { backgroundColor: colors.elevatedSurface }]}>
-            <Text style={{ fontSize: 26 }}>🎬</Text>
+          <View style={[styles.iconBox, { backgroundColor: '#00D2FF15' }]}>
+            <Ionicons name="videocam" size={24} color="#00D2FF" />
           </View>
           <View style={styles.textCol}>
             <Text style={[styles.categoryTitle, { color: colors.primaryText }]}>Videos</Text>
             <Text style={[styles.categorySub, { color: colors.secondaryText }]}>MP4, WebM accessible clips</Text>
           </View>
-          <Badge label="12 Files" variant="info" size="sm" />
+          <Badge label="Vault" variant="info" size="sm" />
         </View>
       </Card>
 
@@ -58,14 +59,14 @@ export default function MediaHubScreen() {
         style={styles.categoryCard}
       >
         <View style={styles.cardRow}>
-          <View style={[styles.iconBox, { backgroundColor: colors.elevatedSurface }]}>
-            <Text style={{ fontSize: 26 }}>📄</Text>
+          <View style={[styles.iconBox, { backgroundColor: '#FF990015' }]}>
+            <Ionicons name="document-text" size={24} color="#FF9900" />
           </View>
           <View style={styles.textCol}>
             <Text style={[styles.categoryTitle, { color: colors.primaryText }]}>Documents</Text>
             <Text style={[styles.categorySub, { color: colors.secondaryText }]}>PDF, DOCX, XLSX shared files</Text>
           </View>
-          <Badge label="16 Files" variant="info" size="sm" />
+          <Badge label="Protected" variant="info" size="sm" />
         </View>
       </Card>
 
@@ -75,24 +76,15 @@ export default function MediaHubScreen() {
         style={styles.categoryCard}
       >
         <View style={styles.cardRow}>
-          <View style={[styles.iconBox, { backgroundColor: colors.elevatedSurface }]}>
-            <Text style={{ fontSize: 26 }}>🎵</Text>
+          <View style={[styles.iconBox, { backgroundColor: '#00E67615' }]}>
+            <Ionicons name="musical-notes" size={24} color="#00E676" />
           </View>
           <View style={styles.textCol}>
-            <Text style={[styles.categoryTitle, { color: colors.primaryText }]}>Audio & Voice Notes</Text>
-            <Text style={[styles.categorySub, { color: colors.secondaryText }]}>MP3, AAC, OGG audio clips</Text>
+            <Text style={[styles.categoryTitle, { color: colors.primaryText }]}>Voice Notes & Audio</Text>
+            <Text style={[styles.categorySub, { color: colors.secondaryText }]}>WhatsApp audio, voice notes</Text>
           </View>
-          <Badge label="8 Files" variant="info" size="sm" />
+          <Badge label="Audio" variant="info" size="sm" />
         </View>
-      </Card>
-
-      <Card variant="outlined" style={[styles.disclaimerCard, { borderColor: colors.cardBorder }]}>
-        <Text style={[styles.disclaimerTitle, { color: colors.primaryAccent }]}>
-          ℹ️ Media Accessibility Notice
-        </Text>
-        <Text style={[styles.disclaimerText, { color: colors.secondaryText }]}>
-          Notification media attachments are only archived when legitimately exposed through standard Android public storage or sharing providers. Files deleted from the sender device before local storage access cannot be retrieved.
-        </Text>
       </Card>
     </ScrollView>
   );
@@ -110,29 +102,30 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
+    marginBottom: 6,
   },
   subtitle: {
     fontSize: 13,
-    marginTop: 4,
     lineHeight: 18,
   },
   categoryCard: {
     marginBottom: 12,
     padding: 16,
+    borderRadius: 14,
   },
   cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
   },
   iconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 14,
   },
   textCol: {
     flex: 1,
@@ -140,22 +133,9 @@ const styles = StyleSheet.create({
   categoryTitle: {
     fontSize: 16,
     fontWeight: '700',
+    marginBottom: 4,
   },
   categorySub: {
     fontSize: 12,
-    marginTop: 2,
-  },
-  disclaimerCard: {
-    marginTop: 16,
-    padding: 16,
-  },
-  disclaimerTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  disclaimerText: {
-    fontSize: 12,
-    lineHeight: 18,
   },
 });

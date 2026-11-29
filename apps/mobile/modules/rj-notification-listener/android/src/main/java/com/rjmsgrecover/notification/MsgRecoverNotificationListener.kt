@@ -24,9 +24,15 @@ class MsgRecoverNotificationListener : NotificationListenerService() {
                 "com.facebook.orca",
                 "com.instagram.android",
                 "com.google.android.apps.messaging",
-                "org.thoughtcrime.securesms"
+                "com.samsung.android.messaging",
+                "org.thoughtcrime.securesms",
+                "com.snapchat.android",
+                "com.truecaller",
+                "com.discord"
             )
         )
+
+        val pendingQueue: MutableList<NormalizedNotificationEvent> = Collections.synchronizedList(mutableListOf())
 
         var eventCallback: ((NormalizedNotificationEvent) -> Unit)? = null
     }
@@ -70,7 +76,15 @@ class MsgRecoverNotificationListener : NotificationListenerService() {
 
             for (event in normalizedEvents) {
                 Log.d(TAG, "Legitimate notification captured: [${event.sourceAppName}] from ${event.senderName}")
-                eventCallback?.invoke(event)
+                val cb = eventCallback
+                if (cb != null) {
+                    cb.invoke(event)
+                } else {
+                    synchronized(pendingQueue) {
+                        if (pendingQueue.size > 200) pendingQueue.removeAt(0)
+                        pendingQueue.add(event)
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error parsing notification from $pkg: ${e.message}")
@@ -89,7 +103,15 @@ class MsgRecoverNotificationListener : NotificationListenerService() {
         try {
             val removalEvent = normalizer.normalizeRemoval(pkg, reason, sbn.postTime)
             Log.d(TAG, "Notification removed: [${removalEvent.sourceAppName}] status=${removalEvent.deletionStatus}")
-            eventCallback?.invoke(removalEvent)
+            val cb = eventCallback
+            if (cb != null) {
+                cb.invoke(removalEvent)
+            } else {
+                synchronized(pendingQueue) {
+                    if (pendingQueue.size > 200) pendingQueue.removeAt(0)
+                    pendingQueue.add(removalEvent)
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error handling removal from $pkg: ${e.message}")
         }

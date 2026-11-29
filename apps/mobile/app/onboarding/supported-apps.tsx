@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Button } from '../../src/components/Button';
 import { Badge } from '../../src/components/Badge';
@@ -9,18 +10,21 @@ interface AppItem {
   id: string;
   name: string;
   package: string;
-  icon: string;
+  iconName: keyof typeof Ionicons.glyphMap;
+  iconColor: string;
   enabled: boolean;
 }
 
 const DEFAULT_SUPPORTED_APPS: AppItem[] = [
-  { id: '1', name: 'WhatsApp', package: 'com.whatsapp', icon: '💬', enabled: true },
-  { id: '2', name: 'WhatsApp Business', package: 'com.whatsapp.w4b', icon: '💼', enabled: true },
-  { id: '3', name: 'Telegram', package: 'org.telegram.messenger', icon: '✈️', enabled: true },
-  { id: '4', name: 'Facebook Messenger', package: 'com.facebook.orca', icon: '⚡', enabled: true },
-  { id: '5', name: 'Instagram Direct', package: 'com.instagram.android', icon: '📷', enabled: true },
-  { id: '6', name: 'Google Messages', package: 'com.google.android.apps.messaging', icon: '✉️', enabled: true },
-  { id: '7', name: 'Signal Private Messenger', package: 'org.thoughtcrime.securesms', icon: '🔒', enabled: false },
+  { id: '1', name: 'WhatsApp', package: 'com.whatsapp', iconName: 'logo-whatsapp', iconColor: '#25D366', enabled: true },
+  { id: '2', name: 'WhatsApp Business', package: 'com.whatsapp.w4b', iconName: 'logo-whatsapp', iconColor: '#128C7E', enabled: true },
+  { id: '3', name: 'Telegram', package: 'org.telegram.messenger', iconName: 'paper-plane', iconColor: '#0088cc', enabled: true },
+  { id: '4', name: 'Facebook Messenger', package: 'com.facebook.orca', iconName: 'chatbubble-ellipses', iconColor: '#0084FF', enabled: true },
+  { id: '5', name: 'Instagram Direct', package: 'com.instagram.android', iconName: 'logo-instagram', iconColor: '#E1306C', enabled: true },
+  { id: '6', name: 'Google Messages & SMS', package: 'com.google.android.apps.messaging', iconName: 'chatbox-ellipses', iconColor: '#9C27B0', enabled: true },
+  { id: '7', name: 'Signal Private Messenger', package: 'org.thoughtcrime.securesms', iconName: 'shield-checkmark', iconColor: '#3A76F0', enabled: true },
+  { id: '8', name: 'Snapchat', package: 'com.snapchat.android', iconName: 'chatbubbles', iconColor: '#FFFC00', enabled: false },
+  { id: '9', name: 'Truecaller Chat', package: 'com.truecaller', iconName: 'call', iconColor: '#0087FF', enabled: false },
 ];
 
 export default function SupportedAppsScreen() {
@@ -68,12 +72,12 @@ export default function SupportedAppsScreen() {
               <View
                 style={[
                   styles.iconBox,
-                  { backgroundColor: colors.elevatedSurface },
+                  { backgroundColor: item.iconColor + '15' },
                 ]}
               >
-                <Text style={styles.appIcon}>{item.icon}</Text>
+                <Ionicons name={item.iconName} size={22} color={item.iconColor} />
               </View>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={[styles.appName, { color: colors.primaryText }]}>
                   {item.name}
                 </Text>

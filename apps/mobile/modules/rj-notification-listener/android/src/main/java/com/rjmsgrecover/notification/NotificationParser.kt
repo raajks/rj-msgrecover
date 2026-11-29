@@ -95,7 +95,11 @@ class NotificationParser(private val context: Context) {
                 "com.facebook.orca" -> "Messenger"
                 "com.instagram.android" -> "Instagram"
                 "com.google.android.apps.messaging" -> "Messages"
+                "com.samsung.android.messaging" -> "Samsung Messages"
                 "org.thoughtcrime.securesms" -> "Signal"
+                "com.snapchat.android" -> "Snapchat"
+                "com.truecaller" -> "Truecaller"
+                "com.discord" -> "Discord"
                 else -> packageName
             }
         }

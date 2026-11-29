@@ -72,6 +72,13 @@ export const RJNotificationListener = {
     return RJNotificationNativeModule.setSupportedPackages(packages);
   },
 
+  drainPendingEvents(): Promise<CapturedNotificationEvent[]> {
+    if (Platform.OS !== 'android' || !RJNotificationNativeModule.drainPendingEvents) {
+      return Promise.resolve([]);
+    }
+    return RJNotificationNativeModule.drainPendingEvents();
+  },
+
   addNotificationListener(
     listener: (event: CapturedNotificationEvent) => void
   ): EmitterSubscription | null {

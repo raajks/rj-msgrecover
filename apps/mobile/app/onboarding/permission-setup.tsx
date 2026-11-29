@@ -1,19 +1,38 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, ScrollView, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
+import { NotificationService } from '../../src/services/NotificationService';
 
 export default function PermissionSetupScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [notificationGranted, setNotificationGranted] = useState(false);
 
-  const handleGrantNotification = () => {
-    // In Android runtime, this triggers Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-    setNotificationGranted(true);
+  const checkStatus = async () => {
+    try {
+      const granted = await NotificationService.checkPermission();
+      setNotificationGranted(granted);
+    } catch {
+      setNotificationGranted(false);
+    }
+  };
+
+  useEffect(() => {
+    checkStatus();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        checkStatus();
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  const handleGrantNotification = async () => {
+    await NotificationService.requestPermission();
   };
 
   return (

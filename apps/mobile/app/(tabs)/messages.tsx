@@ -1,13 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
 import { MessageRepository, LocalMessage } from '../../src/repositories/MessageRepository';
 import { NotificationService } from '../../src/services/NotificationService';
 
-const FILTER_APPS = ['All', 'WhatsApp', 'Telegram', 'Messenger', 'Instagram', 'Messages'];
+const FILTER_APPS = [
+  { label: 'All', icon: 'apps-outline' as const },
+  { label: 'WhatsApp', icon: 'logo-whatsapp' as const, color: '#25D366' },
+  { label: 'Telegram', icon: 'paper-plane-outline' as const, color: '#0088cc' },
+  { label: 'Instagram', icon: 'logo-instagram' as const, color: '#E1306C' },
+  { label: 'Messages', icon: 'chatbox-outline' as const, color: '#9C27B0' },
+];
 
 export default function MessagesListScreen() {
   const router = useRouter();
@@ -18,38 +25,19 @@ export default function MessagesListScreen() {
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadMessages = async () => {
+  const loadMessages = useCallback(async () => {
     try {
       const data = await MessageRepository.getAll({
-        sourcePackage: selectedApp === 'All' ? undefined : selectedApp,
+        sourcePackage: selectedApp === 'All' ? undefined : selectedApp.toLowerCase(),
         searchQuery: searchQuery || undefined,
       });
-
-      // Provide default fallback items if database is freshly initialized
-      if (data.length === 0 && !searchQuery && selectedApp === 'All') {
-        const sampleEvent = {
-          eventId: 'sample-welcome-1',
-          sourcePackage: 'com.whatsapp',
-          sourceAppName: 'WhatsApp',
-          senderName: 'RJ MsgRecover Team',
-          messageText: 'Welcome! Incoming notifications from your enabled messaging apps will be preserved here.',
-          messageType: 'text' as const,
-          receivedAt: Date.now(),
-          capturedAt: Date.now(),
-          deletionStatus: 'active' as const,
-          isGroupConversation: false,
-          captureCompleteness: 'full' as const,
-        };
-        await MessageRepository.save(sampleEvent);
-        const refreshed = await MessageRepository.getAll();
-        setMessages(refreshed);
-      } else {
-        setMessages(data);
-      }
+      setMessages(data);
+    } catch (e) {
+      console.warn('Error loading messages:', e);
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedApp, searchQuery]);
 
   useEffect(() => {
     loadMessages();
@@ -62,14 +50,23 @@ export default function MessagesListScreen() {
     return () => {
       unsubscribe();
     };
-  }, [selectedApp, searchQuery]);
+  }, [loadMessages]);
+
+  const getAppStyle = (pkg: string) => {
+    if (pkg.includes('whatsapp')) return { name: 'logo-whatsapp' as const, color: '#25D366' };
+    if (pkg.includes('telegram')) return { name: 'paper-plane' as const, color: '#0088cc' };
+    if (pkg.includes('instagram')) return { name: 'logo-instagram' as const, color: '#E1306C' };
+    if (pkg.includes('messenger')) return { name: 'chatbubble-ellipses' as const, color: '#0084FF' };
+    if (pkg.includes('messaging') || pkg.includes('sms')) return { name: 'chatbox-ellipses' as const, color: '#9C27B0' };
+    return { name: 'chatbubble' as const, color: colors.primaryAccent };
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Search Header */}
       <View style={styles.searchBarContainer}>
         <View style={[styles.searchInputWrapper, { backgroundColor: colors.surface, borderColor: colors.cardBorder }]}>
-          <Text style={{ fontSize: 16, marginRight: 8 }}>🔍</Text>
+          <Ionicons name="search-outline" size={18} color={colors.secondaryText} style={{ marginRight: 8 }} />
           <TextInput
             placeholder="Search by sender or message text..."
             placeholderTextColor={colors.secondaryText}
@@ -77,6 +74,11 @@ export default function MessagesListScreen() {
             onChangeText={setSearchQuery}
             style={[styles.searchInput, { color: colors.primaryText }]}
           />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close-circle" size={18} color={colors.secondaryText} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -86,14 +88,14 @@ export default function MessagesListScreen() {
           horizontal
           showsHorizontalScrollIndicator={false}
           data={FILTER_APPS}
-          keyExtractor={(item) => item}
+          keyExtractor={(item) => item.label}
           contentContainerStyle={styles.filtersList}
           renderItem={({ item }) => {
-            const isSelected = item === selectedApp;
+            const isSelected = item.label === selectedApp;
             return (
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={() => setSelectedApp(item)}
+                onPress={() => setSelectedApp(item.label)}
                 style={[
                   styles.filterPill,
                   {
@@ -102,13 +104,19 @@ export default function MessagesListScreen() {
                   },
                 ]}
               >
+                <Ionicons
+                  name={item.icon}
+                  size={14}
+                  color={isSelected ? '#FFFFFF' : item.color || colors.secondaryText}
+                  style={{ marginRight: 6 }}
+                />
                 <Text
                   style={[
                     styles.filterText,
                     { color: isSelected ? '#FFFFFF' : colors.primaryText },
                   ]}
                 >
-                  {item}
+                  {item.label}
                 </Text>
               </TouchableOpacity>
             );
@@ -121,11 +129,26 @@ export default function MessagesListScreen() {
         data={messages}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        ListEmptyComponent={
+          !loading ? (
+            <Card variant="outlined" style={styles.emptyContainer}>
+              <Ionicons name="chatbubbles-outline" size={48} color={colors.secondaryText} style={{ marginBottom: 12 }} />
+              <Text style={[styles.emptyTitle, { color: colors.primaryText }]}>No Messages Found</Text>
+              <Text style={[styles.emptySub, { color: colors.secondaryText }]}>
+                {searchQuery
+                  ? 'No messages matched your search query.'
+                  : 'Notifications will appear here as soon as incoming messages arrive from WhatsApp, Telegram or SMS.'}
+              </Text>
+            </Card>
+          ) : null
+        }
         renderItem={({ item }) => {
           const dateStr = new Date(item.receivedAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
           });
+          const appMeta = getAppStyle(item.sourcePackage);
+          const isDeleted = item.deletionStatus.includes('cancelled') || item.deletionStatus.includes('dismissed');
 
           return (
             <Card
@@ -135,12 +158,10 @@ export default function MessagesListScreen() {
             >
               <View style={styles.cardHeader}>
                 <View style={styles.senderInfo}>
-                  <View style={[styles.appAvatar, { backgroundColor: colors.elevatedSurface }]}>
-                    <Text style={{ fontSize: 18 }}>
-                      {item.sourcePackage.includes('whatsapp') ? '💬' : item.sourcePackage.includes('telegram') ? '✈️' : '✉️'}
-                    </Text>
+                  <View style={[styles.appAvatar, { backgroundColor: appMeta.color + '15' }]}>
+                    <Ionicons name={appMeta.name} size={20} color={appMeta.color} />
                   </View>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={[styles.senderName, { color: colors.primaryText }]}>
                       {item.senderName}
                     </Text>
@@ -154,8 +175,8 @@ export default function MessagesListScreen() {
 
                 <View style={styles.metaCol}>
                   <Text style={[styles.timeText, { color: colors.secondaryText }]}>{dateStr}</Text>
-                  {item.deletionStatus.includes('dismissed') && (
-                    <Badge label="SHADE DISMISSED" variant="warning" size="sm" style={{ marginTop: 4 }} />
+                  {isDeleted && (
+                    <Badge label="DELETED" variant="danger" size="sm" style={{ marginTop: 4 }} />
                   )}
                 </View>
               </View>
@@ -167,7 +188,7 @@ export default function MessagesListScreen() {
               <View style={styles.cardFooter}>
                 <Badge label={item.sourceAppName} variant="neutral" size="sm" />
                 <Badge
-                  label={item.backupStatus === 'synced' ? 'CLOUD BACKED' : 'OFFLINE STORED'}
+                  label={item.backupStatus === 'synced' ? 'ATLAS SYNCED' : 'LOCAL SECURE'}
                   variant={item.backupStatus === 'synced' ? 'success' : 'info'}
                   size="sm"
                 />
@@ -185,46 +206,49 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   searchBarContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     paddingBottom: 8,
   },
   searchInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 44,
+    borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    height: 48,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
   },
   filtersWrapper: {
-    paddingBottom: 10,
+    paddingBottom: 8,
   },
   filtersList: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     gap: 8,
   },
   filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingVertical: 7,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderRadius: 20,
     borderWidth: 1,
   },
   filterText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
   },
   listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 30,
+    padding: 16,
+    paddingBottom: 32,
   },
   messageCard: {
-    marginBottom: 10,
-    padding: 16,
+    marginBottom: 12,
+    padding: 14,
+    borderRadius: 14,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -235,13 +259,13 @@ const styles = StyleSheet.create({
   senderInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     flex: 1,
   },
   appAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -255,6 +279,7 @@ const styles = StyleSheet.create({
   },
   metaCol: {
     alignItems: 'flex-end',
+    marginLeft: 8,
   },
   timeText: {
     fontSize: 12,
@@ -266,6 +291,28 @@ const styles = StyleSheet.create({
   },
   cardFooter: {
     flexDirection: 'row',
-    gap: 8,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: '#FFFFFF08',
+    paddingTop: 8,
+  },
+  emptyContainer: {
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    marginTop: 20,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  emptySub: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 16,
   },
 });

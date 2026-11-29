@@ -4,6 +4,7 @@ import {
 } from '../../modules/rj-notification-listener';
 import { EmitterSubscription } from 'react-native';
 import { MessageRepository } from '../repositories/MessageRepository';
+import { CloudSyncService } from './CloudSyncService';
 
 export class NotificationService {
   private static subscribers: Set<(event: CapturedNotificationEvent) => void> = new Set();
@@ -23,6 +24,17 @@ export class NotificationService {
     this.removalSubscription = RJNotificationListener.addRemovalListener((event) => {
       this.handleRemovalEvent(event);
     });
+
+    // Drain background queue
+    RJNotificationListener.drainPendingEvents()
+      .then((pending) => {
+        if (Array.isArray(pending) && pending.length > 0) {
+          for (const evt of pending) {
+            this.handleIncomingEvent(evt);
+          }
+        }
+      })
+      .catch(() => {});
   }
 
   static async checkPermission(): Promise<boolean> {
@@ -62,10 +74,14 @@ export class NotificationService {
       }
     });
 
-    // 2. Persist in background local SQLite
-    MessageRepository.save(event).catch((err) => {
-      console.error('Failed to persist notification to local database', err);
-    });
+    // 2. Persist in background local SQLite and trigger cloud sync
+    MessageRepository.save(event)
+      .then(() => {
+        CloudSyncService.syncNow().catch(() => {});
+      })
+      .catch((err) => {
+        console.error('Failed to persist notification to local database', err);
+      });
   }
 
   private static handleRemovalEvent(event: CapturedNotificationEvent): void {

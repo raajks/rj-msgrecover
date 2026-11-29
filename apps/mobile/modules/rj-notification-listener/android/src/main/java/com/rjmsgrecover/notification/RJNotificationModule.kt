@@ -33,6 +33,24 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun drainPendingEvents(promise: Promise) {
+        try {
+            val array = Arguments.createArray()
+            synchronized(MsgRecoverNotificationListener.pendingQueue) {
+                val iter = MsgRecoverNotificationListener.pendingQueue.iterator()
+                while (iter.hasNext()) {
+                    val pending = iter.next()
+                    array.pushMap(eventToWritableMap(pending))
+                    iter.remove()
+                }
+            }
+            promise.resolve(array)
+        } catch (e: Exception) {
+            promise.reject("DRAIN_ERROR", e.message)
+        }
+    }
+
+    @ReactMethod
     fun isPermissionGranted(promise: Promise) {
         try {
             val packageName = reactContext.packageName
