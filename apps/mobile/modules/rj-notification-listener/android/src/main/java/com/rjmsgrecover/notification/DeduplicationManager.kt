@@ -17,16 +17,17 @@ class DeduplicationManager(private val maxEntries: Int = 500) {
     )
 
     /**
-     * Checks if a notification message has already been processed within a deduplication window
+     * Checks if a notification message has already been processed within a 60-second deduplication window
      */
     fun isDuplicate(packageName: String, sender: String?, text: String?, timestamp: Long): Boolean {
-        val fingerprint = computeFingerprint(packageName, sender ?: "", text ?: "", timestamp)
+        if (text.isNullOrBlank() && sender.isNullOrBlank()) return true
+        val fingerprint = computeFingerprint(packageName, sender ?: "", text ?: "")
         val now = System.currentTimeMillis()
 
         synchronized(cache) {
             val lastSeen = cache[fingerprint]
-            // If seen within the last 15 seconds, treat as duplicate notification update
-            if (lastSeen != null && (now - lastSeen) < 15_000) {
+            // If the exact same message from the same sender and app was processed within 60 seconds, treat as duplicate
+            if (lastSeen != null && (now - lastSeen) < 60_000) {
                 return true
             }
             cache[fingerprint] = now
@@ -38,10 +39,10 @@ class DeduplicationManager(private val maxEntries: Int = 500) {
         return UUID.randomUUID().toString()
     }
 
-    private fun computeFingerprint(pkg: String, sender: String, text: String, time: Long): String {
-        // Round timestamp to 3-second buckets to handle slight notification update jitter
-        val timeBucket = time / 3000
-        val raw = "$pkg:$sender:$text:$timeBucket"
+    private fun computeFingerprint(pkg: String, sender: String, text: String): String {
+        val cleanSender = sender.trim().lowercase()
+        val cleanText = text.trim()
+        val raw = "$pkg:$cleanSender:$cleanText"
         val bytes = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
         return bytes.joinToString("") { "%02x".format(it) }
     }

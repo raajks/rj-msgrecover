@@ -2,6 +2,7 @@ import { DatabaseManager } from '../database/DatabaseManager';
 import { LocalEncryptionService } from '../database/encryption';
 import { CapturedNotificationEvent } from '../../modules/rj-notification-listener';
 import { SyncQueueRepository } from './SyncQueueRepository';
+import { MediaDiscoveryService } from '../services/MediaDiscoveryService';
 
 export interface LocalMessage {
   id: string;
@@ -55,7 +56,50 @@ export class MessageRepository {
   static async save(event: CapturedNotificationEvent): Promise<LocalMessage> {
     const db = await DatabaseManager.getDatabase();
     const now = Date.now();
+
+    // 1. Skip pure System Events / shade removal notifications
+    if (event.senderName === 'System Event' || event.messageType === 'system') {
+      return {
+        id: event.eventId,
+        sourcePackage: event.sourcePackage,
+        sourceAppName: event.sourceAppName,
+        senderName: event.senderName,
+        messageText: event.messageText,
+        messageType: event.messageType,
+        receivedAt: event.receivedAt,
+        capturedAt: event.capturedAt,
+        deletionStatus: event.deletionStatus,
+        isGroupConversation: event.isGroupConversation,
+        captureCompleteness: event.captureCompleteness,
+        isFavorite: false,
+        backupStatus: 'pending',
+        attachmentUri: event.attachmentUri,
+        attachmentMimeType: event.attachmentMimeType,
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
     const encryptedText = LocalEncryptionService.encrypt(event.messageText || '');
+
+    // 2. Prevent duplicate message insertions (same app, sender, text within 60s)
+    if (event.messageText && event.messageText.trim().length > 0) {
+      const recentDuplicate = await db.getFirstAsync<any>(
+        `SELECT id FROM messages 
+         WHERE source_package = ? 
+         AND sender_name = ? 
+         AND message_text_encrypted = ? 
+         AND ABS(received_at - ?) < 60000`,
+        event.sourcePackage,
+        event.senderName,
+        encryptedText,
+        event.receivedAt
+      );
+
+      if (recentDuplicate) {
+        return (await this.getById(recentDuplicate.id))!;
+      }
+    }
 
     await db.runAsync(
       `INSERT OR REPLACE INTO messages (
@@ -84,6 +128,24 @@ export class MessageRepository {
       now,
       now
     );
+
+    // Auto-register media file if notification contained a photo or document
+    if (event.attachmentUri) {
+      try {
+        const cat = MediaDiscoveryService.determineCategory(event.attachmentUri, event.attachmentMimeType || '');
+        await MediaDiscoveryService.registerAttachment({
+          messageId: event.eventId,
+          originalName: `${event.sourceAppName}_${Date.now()}.${cat === 'image' ? 'jpg' : 'bin'}`,
+          filePath: event.attachmentUri,
+          mimeType: event.attachmentMimeType || (cat === 'image' ? 'image/jpeg' : 'application/octet-stream'),
+          fileSize: 102400,
+          senderName: event.senderName,
+          sourceAppName: event.sourceAppName,
+        });
+      } catch {
+        // Safe media registration
+      }
+    }
 
     // Queue for cloud synchronization
     await SyncQueueRepository.enqueue(event.eventId, 'message', {
@@ -125,8 +187,11 @@ export class MessageRepository {
 
   static async getAll(filters: MessageFilters = {}): Promise<LocalMessage[]> {
     const db = await DatabaseManager.getDatabase();
+    // Exclude system events / notification shade events from user-facing chats
     const rows = await db.getAllAsync<any>(
-      `SELECT * FROM messages ORDER BY received_at DESC`
+      `SELECT * FROM messages 
+       WHERE sender_name != 'System Event' AND message_type != 'system'
+       ORDER BY received_at DESC`
     );
 
     return rows
@@ -151,8 +216,31 @@ export class MessageRepository {
         updatedAt: row.updated_at,
       }))
       .filter((msg) => {
-        if (filters.sourcePackage && filters.sourcePackage !== 'All') {
-          if (msg.sourceAppName !== filters.sourcePackage && msg.sourcePackage !== filters.sourcePackage) {
+        if (filters.sourcePackage && filters.sourcePackage.toLowerCase() !== 'all') {
+          const target = filters.sourcePackage.toLowerCase();
+          const pkgLower = msg.sourcePackage.toLowerCase();
+          const appNameLower = msg.sourceAppName.toLowerCase();
+
+          let matches = pkgLower.includes(target) || appNameLower.includes(target);
+          if (!matches) {
+            if (target === 'messaging' || target === 'messages' || target === 'sms') {
+              matches =
+                pkgLower.includes('messaging') ||
+                pkgLower.includes('mms') ||
+                pkgLower.includes('sms') ||
+                appNameLower.includes('message') ||
+                appNameLower.includes('sms');
+            } else if (target === 'whatsapp') {
+              matches = pkgLower.includes('whatsapp') || appNameLower.includes('whatsapp');
+            } else if (target === 'snapchat') {
+              matches = pkgLower.includes('snapchat') || appNameLower.includes('snapchat');
+            } else if (target === 'telegram') {
+              matches = pkgLower.includes('telegram') || appNameLower.includes('telegram');
+            } else if (target === 'instagram') {
+              matches = pkgLower.includes('instagram') || appNameLower.includes('instagram');
+            }
+          }
+          if (!matches) {
             return false;
           }
         }

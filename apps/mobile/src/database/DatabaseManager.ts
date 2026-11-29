@@ -46,6 +46,10 @@ export class DatabaseManager {
     await database.execAsync(CREATE_MEDIA_TABLE);
     await database.execAsync(CREATE_SYNC_QUEUE_TABLE);
     await database.execAsync(CREATE_INDEXES);
+    // Cleanup any legacy system event rows from user message archive
+    try {
+      await database.execAsync("DELETE FROM messages WHERE sender_name = 'System Event' OR message_type = 'system';");
+    } catch {}
   }
 
   /**

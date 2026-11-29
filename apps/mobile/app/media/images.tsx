@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Image } from 'react-native';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
@@ -63,9 +63,26 @@ export default function ImagesArchiveScreen() {
           ) : null
         }
         renderItem={({ item }) => (
-          <Card variant="outlined" style={styles.card}>
+          <Card
+            variant="outlined"
+            style={styles.card}
+            onPress={() => {
+              Alert.alert(
+                item.originalName,
+                `Sender: ${item.senderName || 'Unknown'}\nApp: ${item.sourceAppName}\nPreserved file: ${item.filePath}`
+              );
+            }}
+          >
             <View style={[styles.thumbnail, { backgroundColor: colors.elevatedSurface }]}>
-              <Text style={{ fontSize: 32 }}>🖼️</Text>
+              {item.filePath ? (
+                <Image
+                  source={{ uri: item.filePath }}
+                  style={styles.thumbImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={{ fontSize: 32 }}>🖼️</Text>
+              )}
             </View>
             <View style={styles.infoCol}>
               <Text style={[styles.filename, { color: colors.primaryText }]} numberOfLines={1}>
@@ -116,6 +133,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+    overflow: 'hidden',
+  },
+  thumbImage: {
+    width: '100%',
+    height: '100%',
   },
   infoCol: {
     flex: 1,

@@ -67,7 +67,16 @@ export default function DocumentsArchiveScreen() {
           ) : null
         }
         renderItem={({ item }) => (
-          <Card variant="outlined" style={styles.card}>
+          <Card
+            variant="outlined"
+            style={styles.card}
+            onPress={() => {
+              Alert.alert(
+                item.originalName,
+                `Sender: ${item.senderName || 'Unknown'}\nApp: ${item.sourceAppName}\nSaved Path: ${item.filePath}\nStatus: Preserved securely`
+              );
+            }}
+          >
             <View style={[styles.docIconBox, { backgroundColor: colors.elevatedSurface }]}>
               <Text style={{ fontSize: 24 }}>📄</Text>
               <Text style={[styles.extText, { color: colors.primaryAccent }]}>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/ThemeContext';
@@ -9,11 +9,12 @@ import { MessageRepository, LocalMessage } from '../../src/repositories/MessageR
 import { NotificationService } from '../../src/services/NotificationService';
 
 const FILTER_APPS = [
-  { label: 'All', icon: 'apps-outline' as const },
-  { label: 'WhatsApp', icon: 'logo-whatsapp' as const, color: '#25D366' },
-  { label: 'Telegram', icon: 'paper-plane-outline' as const, color: '#0088cc' },
-  { label: 'Instagram', icon: 'logo-instagram' as const, color: '#E1306C' },
-  { label: 'Messages', icon: 'chatbox-outline' as const, color: '#9C27B0' },
+  { label: 'All', key: 'All', icon: 'apps-outline' as const },
+  { label: 'WhatsApp', key: 'whatsapp', icon: 'logo-whatsapp' as const, color: '#25D366' },
+  { label: 'Snapchat', key: 'snapchat', icon: 'chatbubbles' as const, color: '#FFFC00' },
+  { label: 'Telegram', key: 'telegram', icon: 'paper-plane-outline' as const, color: '#0088cc' },
+  { label: 'Instagram', key: 'instagram', icon: 'logo-instagram' as const, color: '#E1306C' },
+  { label: 'Messages', key: 'messaging', icon: 'chatbox-outline' as const, color: '#9C27B0' },
 ];
 
 export default function MessagesListScreen() {
@@ -54,6 +55,7 @@ export default function MessagesListScreen() {
 
   const getAppStyle = (pkg: string) => {
     if (pkg.includes('whatsapp')) return { name: 'logo-whatsapp' as const, color: '#25D366' };
+    if (pkg.includes('snapchat')) return { name: 'chatbubbles' as const, color: '#FFFC00' };
     if (pkg.includes('telegram')) return { name: 'paper-plane' as const, color: '#0088cc' };
     if (pkg.includes('instagram')) return { name: 'logo-instagram' as const, color: '#E1306C' };
     if (pkg.includes('messenger')) return { name: 'chatbubble-ellipses' as const, color: '#0084FF' };
@@ -91,11 +93,11 @@ export default function MessagesListScreen() {
           keyExtractor={(item) => item.label}
           contentContainerStyle={styles.filtersList}
           renderItem={({ item }) => {
-            const isSelected = item.label === selectedApp;
+            const isSelected = item.key === selectedApp;
             return (
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={() => setSelectedApp(item.label)}
+                onPress={() => setSelectedApp(item.key)}
                 style={[
                   styles.filterPill,
                   {
@@ -184,6 +186,20 @@ export default function MessagesListScreen() {
               <Text style={[styles.messageBody, { color: colors.secondaryText }]} numberOfLines={2}>
                 {item.messageText || '(Empty content)'}
               </Text>
+
+              {item.attachmentUri && (
+                <View style={styles.imagePreviewContainer}>
+                  <Image
+                    source={{ uri: item.attachmentUri }}
+                    style={styles.imagePreview}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.imagePreviewOverlay}>
+                    <Ionicons name="image" size={13} color="#FFFFFF" />
+                    <Text style={styles.imageOverlayText}>Photo Preserved</Text>
+                  </View>
+                </View>
+              )}
 
               <View style={styles.cardFooter}>
                 <Badge label={item.sourceAppName} variant="neutral" size="sm" />
@@ -288,6 +304,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginBottom: 12,
+  },
+  imagePreviewContainer: {
+    marginBottom: 12,
+    borderRadius: 10,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#00000030',
+  },
+  imagePreview: {
+    width: '100%',
+    height: 180,
+    borderRadius: 10,
+  },
+  imagePreviewOverlay: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    gap: 4,
+  },
+  imageOverlayText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
   },
   cardFooter: {
     flexDirection: 'row',

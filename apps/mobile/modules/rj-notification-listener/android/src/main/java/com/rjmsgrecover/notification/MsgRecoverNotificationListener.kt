@@ -93,27 +93,6 @@ class MsgRecoverNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         super.onNotificationRemoved(sbn, rankingMap, reason)
-        if (sbn == null) return
-
-        val pkg = sbn.packageName
-        if (!supportedPackages.contains(pkg)) {
-            return
-        }
-
-        try {
-            val removalEvent = normalizer.normalizeRemoval(pkg, reason, sbn.postTime)
-            Log.d(TAG, "Notification removed: [${removalEvent.sourceAppName}] status=${removalEvent.deletionStatus}")
-            val cb = eventCallback
-            if (cb != null) {
-                cb.invoke(removalEvent)
-            } else {
-                synchronized(pendingQueue) {
-                    if (pendingQueue.size > 200) pendingQueue.removeAt(0)
-                    pendingQueue.add(removalEvent)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error handling removal from $pkg: ${e.message}")
-        }
+        // Shade removal is just user interaction or app update, do NOT create a fake "System Event" message row
     }
 }

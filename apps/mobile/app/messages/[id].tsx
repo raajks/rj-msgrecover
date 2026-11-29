@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, SafeAreaView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, SafeAreaView, ActivityIndicator, Image } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
@@ -92,6 +92,23 @@ export default function MessageDetailsScreen() {
             {msg.messageText}
           </Text>
         </Card>
+
+        {/* Recovered Attachment Card if image/document */}
+        {msg.attachmentUri && (
+          <Card variant="outlined" style={styles.attachmentCard}>
+            <Text style={[styles.bodyLabel, { color: colors.primaryAccent, marginBottom: 8 }]}>
+              🖼️ RECOVERED MEDIA ATTACHMENT
+            </Text>
+            <Image
+              source={{ uri: msg.attachmentUri }}
+              style={styles.detailImage}
+              resizeMode="contain"
+            />
+            <Text style={[styles.attachmentPath, { color: colors.secondaryText }]}>
+              Preserved locally: {msg.attachmentUri.split('/').pop()}
+            </Text>
+          </Card>
+        )}
 
         {/* Legal & Technical Verification Notice */}
         <Card variant="outlined" style={[styles.noticeCard, { borderColor: colors.cardBorder }]}>
@@ -198,6 +215,21 @@ const styles = StyleSheet.create({
   bodyCard: {
     padding: 18,
     marginBottom: 14,
+  },
+  attachmentCard: {
+    padding: 16,
+    marginBottom: 14,
+  },
+  detailImage: {
+    width: '100%',
+    height: 240,
+    borderRadius: 8,
+    backgroundColor: '#00000020',
+    marginBottom: 8,
+  },
+  attachmentPath: {
+    fontSize: 11,
+    fontStyle: 'italic',
   },
   bodyLabel: {
     fontSize: 11,
