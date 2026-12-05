@@ -31,8 +31,7 @@ describe('Local Archive Database & Encryption Tests', () => {
     };
 
     const saved = await MessageRepository.save(testEvent);
-    expect(saved.id).toBe(testEvent.eventId);
-    expect(saved.messageText).toBe(testEvent.messageText);
+    expect(saved).toBe(true);
 
     // Retrieve by ID
     const retrieved = await MessageRepository.getById(testEvent.eventId);

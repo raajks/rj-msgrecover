@@ -34,7 +34,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)/register" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="messages/[id]" options={{ title: 'Message Details' }} />
+        <Stack.Screen name="messages/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="messages/conversations" options={{ title: 'Conversations' }} />
         <Stack.Screen name="media/images" options={{ title: 'Images Archive' }} />
         <Stack.Screen name="media/videos" options={{ title: 'Videos Archive' }} />

@@ -24,8 +24,8 @@ describe('Mobile CloudSyncService & Offline Queue Drainer Tests', () => {
     };
 
     // Save locally
-    const saved = await MessageRepository.save(testEvent);
-    expect(saved.backupStatus).toBe('pending');
+    expect(await MessageRepository.save(testEvent)).toBe(true);
+    expect((await MessageRepository.getById(testEvent.eventId))?.backupStatus).toBe('pending');
 
     // Confirm queued
     const pendingBefore = await SyncQueueRepository.getPending();

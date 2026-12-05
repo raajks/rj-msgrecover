@@ -30,6 +30,7 @@ web-build/
 *.apk
 *.aab
 android/.gradle/
+.gradle/
 android/app/build/
 android/build/
 ios/Pods/

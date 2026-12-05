@@ -1,4 +1,4 @@
-const memoryStore: { messages: any[]; sync_queue: any[]; media: any[] } = {
+﻿const memoryStore: { messages: any[]; sync_queue: any[]; media: any[] } = {
   messages: [],
   sync_queue: [],
   media: [],
@@ -28,6 +28,10 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
         attachment_mime_type: args[15],
         created_at: args[16],
         updated_at: args[17],
+        attachment_name: args[18],
+        attachment_size: args[19],
+        media_hint: args[20],
+        sender_avatar_uri: args[21],
       };
       if (existingIdx >= 0) {
         memoryStore.messages[existingIdx] = obj;
@@ -51,6 +55,8 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
         source_app_name: args[11],
         created_at: args[12],
         updated_at: args[13],
+        thumbnail_path: args[14],
+        conversation_title: args[15],
       };
       if (existingIdx >= 0) {
         memoryStore.media[existingIdx] = obj;
@@ -73,6 +79,25 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     } else if (sql.includes('DELETE FROM media WHERE id =')) {
       const id = args[0];
       memoryStore.media = memoryStore.media.filter((m) => m.id !== id);
+    } else if (sql.includes("UPDATE messages SET deletion_status = 'deleted_by_sender'")) {
+      const item = memoryStore.messages.find((m) => m.id === args[1]);
+      if (item) {
+        item.deletion_status = 'deleted_by_sender';
+        item.updated_at = args[0];
+      }
+    } else if (sql.includes('UPDATE messages SET attachment_uri')) {
+      const item = memoryStore.messages.find((m) => m.id === args[6]);
+      if (item) {
+        item.attachment_uri = args[0];
+        item.attachment_mime_type = args[1];
+        item.attachment_name = args[2];
+        item.attachment_size = args[3];
+        item.thumbnail_uri = args[4];
+        item.message_type = 'media';
+        item.updated_at = args[5];
+      }
+    } else if (sql.includes('DELETE FROM media WHERE message_id = ? AND id != ?')) {
+      memoryStore.media = memoryStore.media.filter((m) => !(m.message_id === args[0] && m.id !== args[1]));
     } else if (sql.includes('UPDATE messages SET is_favorite')) {
       const fav = args[0];
       const id = args[1];
@@ -117,9 +142,8 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     if (sql.includes('FROM messages')) {
       return [...memoryStore.messages];
     }
-    if (sql.includes('FROM media WHERE media_category =')) {
-      const cat = args[0];
-      return memoryStore.media.filter((m) => m.media_category === cat);
+    if (sql.includes('FROM media WHERE media_category IN')) {
+      return memoryStore.media.filter((m) => args.includes(m.media_category));
     }
     if (sql.includes('FROM media')) {
       return [...memoryStore.media];
@@ -130,6 +154,9 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     return [];
   }),
   getFirstAsync: jest.fn().mockImplementation(async (sql: string, ...args: any[]) => {
+    if (sql.includes('COUNT(*) AS n FROM media')) {
+      return { n: memoryStore.media.length };
+    }
     if (sql.includes('FROM messages WHERE id =')) {
       const id = args[0];
       const found = memoryStore.messages.find((m) => m.id === id);

@@ -99,8 +99,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 16,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
     shadowColor: DarkThemeColors.primaryAccent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,

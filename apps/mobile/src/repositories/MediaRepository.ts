@@ -1,18 +1,22 @@
 import { DatabaseManager } from '../database/DatabaseManager';
 
+export type MediaCategory = 'image' | 'video' | 'document' | 'audio' | 'voice_note' | 'other';
+
 export interface LocalMediaRecord {
   id: string;
   messageId?: string;
   originalName: string;
   filePath: string;
+  thumbnailPath?: string;
   mimeType: string;
   fileSize: number;
-  mediaCategory: 'image' | 'video' | 'document' | 'audio' | 'voice_note' | 'other';
+  mediaCategory: MediaCategory;
   checksumSha256?: string;
   cloudAssetId?: string;
   backupStatus: 'pending' | 'uploading' | 'synced' | 'failed' | 'excluded';
   senderName: string;
   sourceAppName: string;
+  conversationTitle?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -35,17 +39,19 @@ export interface MediaStorageStats {
 
 export class MediaRepository {
   static async save(
-    record: Omit<LocalMediaRecord, 'createdAt' | 'updatedAt'>
+    record: Omit<LocalMediaRecord, 'createdAt' | 'updatedAt'> & { createdAt?: number }
   ): Promise<LocalMediaRecord> {
     const db = await DatabaseManager.getDatabase();
     const now = Date.now();
+    const createdAt = record.createdAt || now;
 
     await db.runAsync(
       `INSERT OR REPLACE INTO media (
         id, message_id, original_name, file_path, mime_type, file_size,
         media_category, checksum_sha256, cloud_asset_id, backup_status,
-        sender_name, source_app_name, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sender_name, source_app_name, created_at, updated_at,
+        thumbnail_path, conversation_title
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       record.id,
       record.messageId || null,
       record.originalName,
@@ -58,42 +64,51 @@ export class MediaRepository {
       record.backupStatus,
       record.senderName || '',
       record.sourceAppName || '',
+      createdAt,
       now,
-      now
+      record.thumbnailPath || null,
+      record.conversationTitle || null
     );
 
-    return {
-      ...record,
-      createdAt: now,
-      updatedAt: now,
-    };
+    return { ...record, createdAt, updatedAt: now };
+  }
+
+  /** When a message gets its full-size file, drop the smaller inline preview copy. */
+  static async removeOtherCopiesForMessage(messageId: string, keepId: string): Promise<void> {
+    const db = await DatabaseManager.getDatabase();
+    await db.runAsync(`DELETE FROM media WHERE message_id = ? AND id != ?`, messageId, keepId);
   }
 
   static async getByCategory(category: string): Promise<LocalMediaRecord[]> {
-    const db = await DatabaseManager.getDatabase();
-    const rows = await db.getAllAsync<any>(
-      `SELECT * FROM media WHERE media_category = ? ORDER BY created_at DESC`,
-      category
-    );
+    return this.getByCategories([category]);
+  }
 
-    return rows.map(this.mapRowToRecord);
+  static async getByCategories(categories: string[]): Promise<LocalMediaRecord[]> {
+    const db = await DatabaseManager.getDatabase();
+    const placeholders = categories.map(() => '?').join(', ');
+    const rows = await db.getAllAsync<any>(
+      `SELECT * FROM media WHERE media_category IN (${placeholders}) ORDER BY created_at DESC`,
+      ...categories
+    );
+    return rows.map(mapRowToRecord);
   }
 
   static async getAll(): Promise<LocalMediaRecord[]> {
     const db = await DatabaseManager.getDatabase();
-    const rows = await db.getAllAsync<any>(
-      `SELECT * FROM media ORDER BY created_at DESC`
-    );
+    const rows = await db.getAllAsync<any>(`SELECT * FROM media ORDER BY created_at DESC`);
+    return rows.map(mapRowToRecord);
+  }
 
-    return rows.map(this.mapRowToRecord);
+  static async count(): Promise<number> {
+    const db = await DatabaseManager.getDatabase();
+    const row = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM media`);
+    return row?.n ?? 0;
   }
 
   static async getById(id: string): Promise<LocalMediaRecord | null> {
     const db = await DatabaseManager.getDatabase();
     const row = await db.getFirstAsync<any>(`SELECT * FROM media WHERE id = ?`, id);
-
-    if (!row) return null;
-    return this.mapRowToRecord(row);
+    return row ? mapRowToRecord(row) : null;
   }
 
   static async delete(id: string): Promise<void> {
@@ -118,67 +133,56 @@ export class MediaRepository {
 
   static async getStorageStats(): Promise<MediaStorageStats> {
     const all = await this.getAll();
-
-    let totalBytes = 0;
-    let imageBytes = 0;
-    let videoBytes = 0;
-    let documentBytes = 0;
-    let audioBytes = 0;
-
-    const categoryCounts = {
-      image: 0,
-      video: 0,
-      document: 0,
-      audio: 0,
-      other: 0,
+    const stats: MediaStorageStats = {
+      totalBytes: 0,
+      imageBytes: 0,
+      videoBytes: 0,
+      documentBytes: 0,
+      audioBytes: 0,
+      totalCount: all.length,
+      categoryCounts: { image: 0, video: 0, document: 0, audio: 0, other: 0 },
     };
 
     for (const item of all) {
-      totalBytes += item.fileSize;
+      const size = item.fileSize || 0;
+      stats.totalBytes += size;
       if (item.mediaCategory === 'image') {
-        imageBytes += item.fileSize;
-        categoryCounts.image++;
+        stats.imageBytes += size;
+        stats.categoryCounts.image++;
       } else if (item.mediaCategory === 'video') {
-        videoBytes += item.fileSize;
-        categoryCounts.video++;
+        stats.videoBytes += size;
+        stats.categoryCounts.video++;
       } else if (item.mediaCategory === 'document') {
-        documentBytes += item.fileSize;
-        categoryCounts.document++;
+        stats.documentBytes += size;
+        stats.categoryCounts.document++;
       } else if (item.mediaCategory === 'audio' || item.mediaCategory === 'voice_note') {
-        audioBytes += item.fileSize;
-        categoryCounts.audio++;
+        stats.audioBytes += size;
+        stats.categoryCounts.audio++;
       } else {
-        categoryCounts.other++;
+        stats.categoryCounts.other++;
       }
     }
-
-    return {
-      totalBytes,
-      imageBytes,
-      videoBytes,
-      documentBytes,
-      audioBytes,
-      totalCount: all.length,
-      categoryCounts,
-    };
+    return stats;
   }
+}
 
-  private static mapRowToRecord(row: any): LocalMediaRecord {
-    return {
-      id: row.id,
-      messageId: row.message_id,
-      originalName: row.original_name,
-      filePath: row.file_path,
-      mimeType: row.mime_type,
-      fileSize: row.file_size,
-      mediaCategory: row.media_category,
-      checksumSha256: row.checksum_sha256,
-      cloudAssetId: row.cloud_asset_id,
-      backupStatus: row.backup_status,
-      senderName: row.sender_name || '',
-      sourceAppName: row.source_app_name || '',
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
-  }
+function mapRowToRecord(row: any): LocalMediaRecord {
+  return {
+    id: row.id,
+    messageId: row.message_id || undefined,
+    originalName: row.original_name,
+    filePath: row.file_path,
+    thumbnailPath: row.thumbnail_path || undefined,
+    mimeType: row.mime_type,
+    fileSize: row.file_size,
+    mediaCategory: row.media_category,
+    checksumSha256: row.checksum_sha256 || undefined,
+    cloudAssetId: row.cloud_asset_id || undefined,
+    backupStatus: row.backup_status,
+    senderName: row.sender_name || '',
+    sourceAppName: row.source_app_name || '',
+    conversationTitle: row.conversation_title || undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
 }

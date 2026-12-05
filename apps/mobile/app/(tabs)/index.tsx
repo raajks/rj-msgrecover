@@ -5,35 +5,37 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Badge';
-import { MessageRepository, ArchiveStats, LocalMessage } from '../../src/repositories/MessageRepository';
+import { MessageRepository, ArchiveStats, LocalMessage, messagePreview } from '../../src/repositories/MessageRepository';
 import { NotificationService } from '../../src/services/NotificationService';
-import { CloudSyncService } from '../../src/services/CloudSyncService';
+import { CaptureHealth } from '../../modules/rj-notification-listener';
+import { appMetaFor } from '../../src/theme/appMeta';
 
 export default function DashboardScreen() {
   const router = useRouter();
   const { colors, toggleTheme, isDark } = useTheme();
 
-  const [isPermissionGranted, setIsPermissionGranted] = useState<boolean>(true);
+  const [health, setHealth] = useState<CaptureHealth | null>(null);
   const [stats, setStats] = useState<ArchiveStats>({
     totalMessages: 0,
     todayMessages: 0,
     totalMedia: 0,
     pendingSync: 0,
+    deletedPreserved: 0,
   });
 
   const [recentMessages, setRecentMessages] = useState<LocalMessage[]>([]);
 
   const checkPermissionState = useCallback(async () => {
     try {
-      const granted = await NotificationService.checkPermission();
-      setIsPermissionGranted(granted);
+      setHealth(await NotificationService.getHealth());
     } catch {
-      setIsPermissionGranted(false);
+      setHealth(null);
     }
   }, []);
 
   const loadData = useCallback(async () => {
     try {
+      await NotificationService.importPending().catch(() => {});
       const s = await MessageRepository.getStats();
       setStats(s);
       const msgs = await MessageRepository.getAll({ limit: 5 });
@@ -66,18 +68,33 @@ export default function DashboardScreen() {
     };
   }, [checkPermissionState, loadData]);
 
-  const handleOpenPermissionSettings = async () => {
-    await NotificationService.requestPermission();
-  };
-
-  const getAppIcon = (pkg: string) => {
-    if (pkg.includes('whatsapp')) return { name: 'logo-whatsapp' as const, color: '#25D366' };
-    if (pkg.includes('telegram')) return { name: 'paper-plane' as const, color: '#0088cc' };
-    if (pkg.includes('instagram')) return { name: 'logo-instagram' as const, color: '#E1306C' };
-    if (pkg.includes('messenger')) return { name: 'chatbubble-ellipses' as const, color: '#0084FF' };
-    if (pkg.includes('messaging') || pkg.includes('sms')) return { name: 'chatbox-ellipses' as const, color: '#9C27B0' };
-    return { name: 'notifications' as const, color: colors.primaryAccent };
-  };
+  const setupItems = [
+    {
+      key: 'notif',
+      ok: !!health?.notificationAccess,
+      title: 'Notification access',
+      why: 'Needed to save incoming messages.',
+      action: () => NotificationService.requestPermission(),
+    },
+    {
+      key: 'files',
+      ok: !!health?.storageAccess,
+      title: 'All files access',
+      why: 'Needed to save photos, videos, PDFs and voice notes before the sender deletes them.',
+      action: async () => {
+        await NotificationService.requestStorageAccess();
+        checkPermissionState();
+      },
+    },
+    {
+      key: 'battery',
+      ok: health ? health.batteryUnrestricted : true,
+      title: 'No battery restriction',
+      why: 'Stops the phone from killing the capture service in the background.',
+      action: () => NotificationService.requestBatteryUnrestricted(),
+    },
+  ];
+  const allSetUp = !!health && setupItems.every((i) => i.ok);
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]} contentContainerStyle={styles.content}>
@@ -104,44 +121,54 @@ export default function DashboardScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Permission Status Banner (CRITICAL FOR REAL CAPTURE) */}
-      {!isPermissionGranted ? (
+      {/* Setup checklist: all three are needed for complete capture */}
+      {!allSetUp ? (
         <Card variant="outlined" style={[styles.permissionBanner, { borderColor: '#FFB800' }]}>
-          <View style={styles.permissionRow}>
-            <View style={styles.warningIconBox}>
-              <Ionicons name="warning" size={26} color="#FFB800" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.permissionTitle, { color: colors.primaryText }]}>
-                Notification Access Required
-              </Text>
-              <Text style={[styles.permissionText, { color: colors.secondaryText }]}>
-                To capture real incoming WhatsApp, Telegram, and SMS messages, enable RJ MsgRecover in Android Settings.
-              </Text>
-              <TouchableOpacity
-                style={[styles.permissionBtn, { backgroundColor: colors.primaryAccent }]}
-                onPress={handleOpenPermissionSettings}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="shield-checkmark" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.permissionBtnText}>Enable in Android Settings</Text>
-              </TouchableOpacity>
-            </View>
+          <View style={styles.healthTitleRow}>
+            <Ionicons name="warning" size={20} color="#FFB800" style={{ marginRight: 8 }} />
+            <Text style={[styles.permissionTitle, { color: colors.primaryText }]}>Finish setup to save everything</Text>
           </View>
+          {setupItems.map((item) => (
+            <View key={item.key} style={styles.setupRow}>
+              <Ionicons
+                name={item.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                size={22}
+                color={item.ok ? colors.success : colors.secondaryText}
+                style={{ marginRight: 10 }}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.setupTitle, { color: colors.primaryText }]}>{item.title}</Text>
+                <Text style={[styles.permissionText, { color: colors.secondaryText }]}>{item.why}</Text>
+              </View>
+              {!item.ok && (
+                <TouchableOpacity
+                  style={[styles.permissionBtn, { backgroundColor: colors.primaryAccent }]}
+                  onPress={item.action}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.permissionBtnText}>Allow</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
         </Card>
       ) : (
         <Card variant="outlined" style={[styles.healthBanner, { borderColor: colors.success + '40' }]}>
           <View style={styles.healthRow}>
             <View style={styles.healthTextCol}>
               <View style={styles.healthTitleRow}>
-                <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
-                <Text style={[styles.healthTitle, { color: colors.primaryText }]}>Real-Time Capture Active</Text>
+                <View
+                  style={[styles.statusDot, { backgroundColor: health?.listenerConnected ? colors.success : colors.warning }]}
+                />
+                <Text style={[styles.healthTitle, { color: colors.primaryText }]}>
+                  {health?.listenerConnected ? 'Capture is running' : 'Waiting for Android to start capture'}
+                </Text>
               </View>
               <Text style={[styles.healthSub, { color: colors.secondaryText }]}>
-                Monitoring WhatsApp, Telegram, Instagram & SMS. Stored with AES-256 encryption.
+                New messages, photos, videos, documents and voice notes are saved on this phone as they arrive.
               </Text>
             </View>
-            <Badge label="ACTIVE" variant="success" size="sm" />
+            <Badge label={health?.listenerConnected ? 'ACTIVE' : 'STARTING'} variant={health?.listenerConnected ? 'success' : 'warning'} size="sm" />
           </View>
         </Card>
       )}
@@ -163,29 +190,25 @@ export default function DashboardScreen() {
             <Ionicons name="images-outline" size={16} color="#00D2FF" />
           </View>
           <Text style={[styles.statValue, { color: colors.primaryText }]}>{stats.totalMedia}</Text>
-          <Text style={[styles.statSub, { color: colors.primaryAccent }]}>Encrypted</Text>
+          <Text style={[styles.statSub, { color: colors.primaryAccent }]}>Photos, videos, files</Text>
         </Card>
 
         <Card variant="default" style={styles.statCard}>
           <View style={styles.statIconRow}>
-            <Text style={[styles.statLabel, { color: colors.secondaryText }]}>CLOUD ATLAS</Text>
-            <Ionicons name="cloud-done-outline" size={16} color="#10B981" />
+            <Text style={[styles.statLabel, { color: colors.secondaryText }]}>DELETED BY SENDER</Text>
+            <Ionicons name="trash-outline" size={16} color={colors.error} />
           </View>
-          <Text style={[styles.statValue, { color: colors.primaryText }]}>
-            {Math.max(0, stats.totalMessages - stats.pendingSync)}
-          </Text>
-          <Text style={[styles.statSub, { color: stats.pendingSync > 0 ? colors.warning : colors.success }]}>
-            {stats.pendingSync > 0 ? `${stats.pendingSync} pending` : 'All Synced'}
-          </Text>
+          <Text style={[styles.statValue, { color: colors.primaryText }]}>{stats.deletedPreserved}</Text>
+          <Text style={[styles.statSub, { color: colors.success }]}>Still preserved here</Text>
         </Card>
 
         <Card variant="default" style={styles.statCard}>
           <View style={styles.statIconRow}>
             <Text style={[styles.statLabel, { color: colors.secondaryText }]}>STORAGE</Text>
-            <Ionicons name="server-outline" size={16} color="#A78BFA" />
+            <Ionicons name="phone-portrait-outline" size={16} color="#A78BFA" />
           </View>
-          <Text style={[styles.statValue, { color: colors.primaryText }]}>SQLite</Text>
-          <Text style={[styles.statSub, { color: colors.secondaryText }]}>Local + Cloud</Text>
+          <Text style={[styles.statValue, { color: colors.primaryText }]}>Offline</Text>
+          <Text style={[styles.statSub, { color: colors.secondaryText }]}>Saved on this phone</Text>
         </Card>
       </View>
 
@@ -248,8 +271,9 @@ export default function DashboardScreen() {
         </Card>
       ) : (
         recentMessages.map((msg) => {
-          const icon = getAppIcon(msg.sourcePackage);
-          const isDeleted = msg.deletionStatus.includes('cancelled') || msg.deletionStatus.includes('dismissed');
+          const meta = appMetaFor(msg.sourcePackage, msg.sourceAppName);
+          const icon = { name: meta.icon, color: meta.color };
+          const isDeleted = msg.deletionStatus === 'deleted_by_sender';
 
           return (
             <Card
@@ -264,18 +288,22 @@ export default function DashboardScreen() {
                 </View>
                 <View style={styles.messageDetails}>
                   <View style={styles.senderRow}>
-                    <Text style={[styles.senderName, { color: colors.primaryText }]}>{msg.senderName}</Text>
+                    <Text style={[styles.senderName, { color: colors.primaryText, flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                      {msg.conversationTitle && msg.conversationTitle !== msg.senderName
+                        ? `${msg.senderName} • ${msg.conversationTitle}`
+                        : msg.senderName}
+                    </Text>
                     <Text style={[styles.messageTime, { color: colors.secondaryText }]}>
                       {new Date(msg.receivedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </Text>
                   </View>
                   <Text style={[styles.messageSnippet, { color: colors.secondaryText }]} numberOfLines={1}>
-                    {msg.messageText || '(Empty message)'}
+                    {messagePreview(msg) || '(Empty message)'}
                   </Text>
                   {isDeleted && (
                     <View style={styles.deletedRow}>
-                      <Ionicons name="trash-outline" size={12} color={colors.danger} style={{ marginRight: 4 }} />
-                      <Text style={[styles.deletedTag, { color: colors.danger }]}>Preserved (Deleted from chat)</Text>
+                      <Ionicons name="trash-outline" size={12} color={colors.error} style={{ marginRight: 4 }} />
+                      <Text style={[styles.deletedTag, { color: colors.error }]}>Deleted by sender • preserved</Text>
                     </View>
                   )}
                 </View>
@@ -297,11 +325,11 @@ export default function DashboardScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={[styles.cloudTitle, { color: colors.primaryText }]}>MongoDB Atlas Cloud Database</Text>
-              <Badge label="ONLINE" variant="success" size="sm" />
+              <Text style={[styles.cloudTitle, { color: colors.primaryText }]}>Cloud backup</Text>
+              <Badge label="OPTIONAL" variant="info" size="sm" />
             </View>
             <Text style={[styles.cloudSub, { color: colors.secondaryText }]}>
-              Sync your captured messages to cloud MongoDB Atlas. Tap to configure.
+              Everything already works offline. Tap to connect your own backend for cloud backup.
             </Text>
           </View>
         </View>
@@ -378,10 +406,21 @@ const styles = StyleSheet.create({
   permissionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 8,
+    marginLeft: 8,
+  },
+  setupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  setupTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 2,
   },
   permissionBtnText: {
     color: '#FFFFFF',

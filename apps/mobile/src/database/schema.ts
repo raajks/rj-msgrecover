@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS messages (
   backup_status TEXT NOT NULL DEFAULT 'pending',
   attachment_uri TEXT,
   attachment_mime_type TEXT,
+  attachment_name TEXT,
+  attachment_size INTEGER,
+  thumbnail_uri TEXT,
+  media_hint TEXT,
+  sender_avatar_uri TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -35,6 +40,8 @@ CREATE TABLE IF NOT EXISTS media (
   backup_status TEXT NOT NULL DEFAULT 'pending',
   sender_name TEXT NOT NULL DEFAULT '',
   source_app_name TEXT NOT NULL DEFAULT '',
+  thumbnail_path TEXT,
+  conversation_title TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -53,7 +60,19 @@ CREATE TABLE IF NOT EXISTS sync_queue (
 );
 `;
 
+/** Columns added after the first release; applied with ALTER TABLE on existing installs. */
+export const COLUMN_MIGRATIONS: { table: string; column: string; type: string }[] = [
+  { table: 'messages', column: 'attachment_name', type: 'TEXT' },
+  { table: 'messages', column: 'attachment_size', type: 'INTEGER' },
+  { table: 'messages', column: 'thumbnail_uri', type: 'TEXT' },
+  { table: 'messages', column: 'media_hint', type: 'TEXT' },
+  { table: 'messages', column: 'sender_avatar_uri', type: 'TEXT' },
+  { table: 'media', column: 'thumbnail_path', type: 'TEXT' },
+  { table: 'media', column: 'conversation_title', type: 'TEXT' },
+];
+
 export const CREATE_INDEXES = `
+CREATE INDEX IF NOT EXISTS idx_media_message ON media(message_id);
 CREATE INDEX IF NOT EXISTS idx_messages_received_at ON messages(received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_pkg ON messages(source_package, received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_sender ON messages(sender_name, received_at DESC);

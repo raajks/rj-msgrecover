@@ -5,6 +5,7 @@ import {
   CREATE_MEDIA_TABLE,
   CREATE_SYNC_QUEUE_TABLE,
   CREATE_INDEXES,
+  COLUMN_MIGRATIONS,
 } from './schema';
 
 export interface SqliteDbInterface {
@@ -46,9 +47,27 @@ export class DatabaseManager {
     await database.execAsync(CREATE_MEDIA_TABLE);
     await database.execAsync(CREATE_SYNC_QUEUE_TABLE);
     await database.execAsync(CREATE_INDEXES);
-    // Cleanup any legacy system event rows from user message archive
+
+    // Add columns introduced after the first release (existing installs keep their data).
+    for (const table of ['messages', 'media']) {
+      let existing: string[] = [];
+      try {
+        const cols = await database.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+        existing = cols.map((c) => c.name);
+      } catch {}
+      for (const m of COLUMN_MIGRATIONS.filter((x) => x.table === table)) {
+        if (existing.includes(m.column)) continue;
+        try {
+          await database.execAsync(`ALTER TABLE ${m.table} ADD COLUMN ${m.column} ${m.type};`);
+        } catch {}
+      }
+    }
+
+    // Cleanup legacy "System Event" rows (older versions created one per swiped notification)
     try {
-      await database.execAsync("DELETE FROM messages WHERE sender_name = 'System Event' OR message_type = 'system';");
+      await database.execAsync(
+        "DELETE FROM messages WHERE sender_name = 'System Event' OR message_type = 'system';"
+      );
     } catch {}
   }
 

@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, SafeAreaView, FlatList, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/theme/ThemeContext';
 import { Button } from '../../src/components/Button';
 import { Badge } from '../../src/components/Badge';
+import { NotificationService } from '../../src/services/NotificationService';
 
 interface AppItem {
   id: string;
@@ -23,14 +24,36 @@ const DEFAULT_SUPPORTED_APPS: AppItem[] = [
   { id: '5', name: 'Instagram Direct', package: 'com.instagram.android', iconName: 'logo-instagram', iconColor: '#E1306C', enabled: true },
   { id: '6', name: 'Google Messages & SMS', package: 'com.google.android.apps.messaging', iconName: 'chatbox-ellipses', iconColor: '#9C27B0', enabled: true },
   { id: '7', name: 'Signal Private Messenger', package: 'org.thoughtcrime.securesms', iconName: 'shield-checkmark', iconColor: '#3A76F0', enabled: true },
-  { id: '8', name: 'Snapchat', package: 'com.snapchat.android', iconName: 'chatbubbles', iconColor: '#FFFC00', enabled: false },
-  { id: '9', name: 'Truecaller Chat', package: 'com.truecaller', iconName: 'call', iconColor: '#0087FF', enabled: false },
+  { id: '8', name: 'Snapchat', package: 'com.snapchat.android', iconName: 'logo-snapchat', iconColor: '#FFFC00', enabled: true },
+  { id: '9', name: 'Truecaller Chat', package: 'com.truecaller', iconName: 'call', iconColor: '#0087FF', enabled: true },
+  { id: '10', name: 'Samsung Messages', package: 'com.samsung.android.messaging', iconName: 'chatbox-ellipses', iconColor: '#1428A0', enabled: true },
 ];
 
 export default function SupportedAppsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [apps, setApps] = useState<AppItem[]>(DEFAULT_SUPPORTED_APPS);
+
+  // Show what the capture service is currently watching.
+  useEffect(() => {
+    NotificationService.getSupportedPackages()
+      .then((pkgs) => {
+        if (pkgs.length === 0) return;
+        setApps((prev) => prev.map((a) => ({ ...a, enabled: pkgs.includes(a.package) })));
+      })
+      .catch(() => {});
+  }, []);
+
+  const finish = async () => {
+    try {
+      const current = await NotificationService.getSupportedPackages();
+      const listed = new Set(apps.map((a) => a.package));
+      // Keep packages not shown on this screen, apply the toggles for the listed ones.
+      const next = current.filter((p) => !listed.has(p)).concat(apps.filter((a) => a.enabled).map((a) => a.package));
+      await NotificationService.updateSupportedPackages(next);
+    } catch {}
+    router.replace('/(tabs)');
+  };
 
   const toggleApp = (id: string) => {
     setApps((prev) =>
@@ -105,7 +128,7 @@ export default function SupportedAppsScreen() {
       <View style={styles.footer}>
         <Button
           title={`Finish Setup (${selectedCount} Apps Selected)`}
-          onPress={() => router.replace('/(tabs)')}
+          onPress={finish}
           size="lg"
         />
       </View>

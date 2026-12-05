@@ -1,20 +1,63 @@
 import { NativeModules, NativeEventEmitter, Platform, EmitterSubscription } from 'react-native';
 
+export type MediaHint = 'image' | 'video' | 'audio' | 'voice' | 'document' | 'attachment';
+
+export type DeletionStatus =
+  | 'active'
+  | 'deleted_by_sender'
+  | 'deletion_notice'
+  | 'notification_dismissed_by_user'
+  | 'notification_cancelled_by_system';
+
+/** A message captured by the native listener and kept in the native store until imported. */
 export interface CapturedNotificationEvent {
   eventId: string;
   sourcePackage: string;
   sourceAppName: string;
   senderName: string;
-  conversationTitle?: string;
-  messageText?: string;
+  conversationTitle?: string | null;
+  messageText?: string | null;
   messageType: 'text' | 'media' | 'system';
   receivedAt: number;
   capturedAt: number;
-  deletionStatus: 'active' | 'notification_dismissed_by_user' | 'notification_cancelled_by_system';
+  deletionStatus: DeletionStatus;
   isGroupConversation: boolean;
   captureCompleteness: 'full' | 'partial_text' | 'title_only' | 'metadata_only';
-  attachmentUri?: string;
-  attachmentMimeType?: string;
+  mediaHint?: MediaHint | null;
+  attachmentName?: string | null;
+  attachmentUri?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSize?: number;
+  senderAvatarUri?: string | null;
+  /** When this event is a "This message was deleted" notice: the id of the original message. */
+  deletedTargetId?: string | null;
+  linkedMediaId?: string | null;
+}
+
+/** A file copied out of a chat app's media folder into private storage. */
+export interface CapturedMediaFile {
+  mediaId: string;
+  fileUri: string;
+  thumbnailUri?: string | null;
+  originalName: string;
+  mimeType: string;
+  category: 'image' | 'video' | 'audio' | 'voice' | 'document';
+  fileSize: number;
+  sourcePackage: string;
+  sourceAppName: string;
+  capturedAt: number;
+  linkedEventId?: string | null;
+  senderName?: string | null;
+  conversationTitle?: string | null;
+}
+
+export interface CaptureHealth {
+  notificationAccess: boolean;
+  listenerConnected: boolean;
+  storageAccess: boolean;
+  batteryUnrestricted: boolean;
+  pendingEvents: number;
+  pendingMedia: number;
 }
 
 export interface WhatsAppStatusItem {
@@ -26,102 +69,72 @@ export interface WhatsAppStatusItem {
   size: number;
 }
 
-const LINKING_ERROR =
-  `The package 'rj-notification-listener' doesn't seem to be linked. Make sure: \n\n` +
-  Platform.select({ ios: "- You are not running on iOS (Android only)\n", default: '' }) +
-  '- You rebuilt the app after installing the module\n' +
-  '- You are not using Expo Go, but an Expo development client\n';
-
-const RJNotificationNativeModule = NativeModules.RJNotificationModule
-  ? NativeModules.RJNotificationModule
-  : new Proxy(
-      {},
-      {
-        get() {
-          return () => {
-            // Safe fallback in development / web
-            return Promise.resolve(false);
-          };
-        },
-      }
-    );
+const Native = NativeModules.RJNotificationModule as Record<string, (...args: any[]) => Promise<any>> | undefined;
+const isAndroid = Platform.OS === 'android' && !!Native;
 
 let eventEmitter: NativeEventEmitter | null = null;
 try {
-  if (NativeModules.RJNotificationModule) {
-    eventEmitter = new NativeEventEmitter(NativeModules.RJNotificationModule);
-  }
+  if (isAndroid) eventEmitter = new NativeEventEmitter(NativeModules.RJNotificationModule);
 } catch (e) {
   console.warn('Could not initialize NativeEventEmitter for RJNotificationModule:', e);
 }
 
+function call<T>(method: string, fallback: T, ...args: any[]): Promise<T> {
+  if (!isAndroid || typeof Native![method] !== 'function') return Promise.resolve(fallback);
+  return Native![method](...args) as Promise<T>;
+}
+
 export const RJNotificationListener = {
-  isPermissionGranted(): Promise<boolean> {
-    if (Platform.OS !== 'android') return Promise.resolve(false);
-    return RJNotificationNativeModule.isPermissionGranted();
-  },
+  isAvailable: isAndroid,
 
-  isListenerConnected(): Promise<boolean> {
-    if (Platform.OS !== 'android') return Promise.resolve(false);
-    return RJNotificationNativeModule.isListenerConnected();
-  },
+  // ---- permissions & health
+  isPermissionGranted: () => call<boolean>('isPermissionGranted', false),
+  isListenerConnected: () => call<boolean>('isListenerConnected', false),
+  ensureListenerBound: () => call<boolean>('ensureListenerBound', false),
+  openPermissionSettings: () => call<boolean>('openPermissionSettings', false),
+  hasStorageAccess: () => call<boolean>('hasStorageAccess', false),
+  openStorageAccessSettings: () => call<boolean>('openStorageAccessSettings', false),
+  isBatteryOptimizationIgnored: () => call<boolean>('isBatteryOptimizationIgnored', true),
+  openBatteryOptimizationSettings: () => call<boolean>('openBatteryOptimizationSettings', false),
+  openAppDetails: () => call<boolean>('openAppDetails', false),
+  getCaptureHealth: () =>
+    call<CaptureHealth>('getCaptureHealth', {
+      notificationAccess: false,
+      listenerConnected: false,
+      storageAccess: false,
+      batteryUnrestricted: true,
+      pendingEvents: 0,
+      pendingMedia: 0,
+    }),
 
-  openPermissionSettings(): Promise<boolean> {
-    if (Platform.OS !== 'android') return Promise.resolve(false);
-    return RJNotificationNativeModule.openPermissionSettings();
-  },
+  // ---- supported apps
+  getSupportedPackages: () => call<string[]>('getSupportedPackages', []),
+  setSupportedPackages: (packages: string[]) => call<boolean>('setSupportedPackages', false, packages),
 
-  getSupportedPackages(): Promise<string[]> {
-    if (Platform.OS !== 'android') return Promise.resolve([]);
-    return RJNotificationNativeModule.getSupportedPackages();
-  },
+  // ---- captured data
+  drainPendingEvents: () => call<CapturedNotificationEvent[]>('drainPendingEvents', []),
+  ackEvents: (ids: string[]) => call<boolean>('ackEvents', true, ids),
+  drainCapturedMedia: () => call<CapturedMediaFile[]>('drainCapturedMedia', []),
+  ackMedia: (ids: string[]) => call<boolean>('ackMedia', true, ids),
+  scanMediaNow: () => call<boolean>('scanMediaNow', false),
 
-  setSupportedPackages(packages: string[]): Promise<boolean> {
-    if (Platform.OS !== 'android') return Promise.resolve(false);
-    return RJNotificationNativeModule.setSupportedPackages(packages);
-  },
+  // ---- files
+  openFile: (path: string, mimeType?: string | null) => call<boolean>('openFile', false, path, mimeType ?? null),
+  shareFile: (path: string, mimeType?: string | null) => call<boolean>('shareFile', false, path, mimeType ?? null),
+  saveToDownloads: (path: string, displayName?: string | null, mimeType?: string | null) =>
+    call<string>('saveToDownloads', '', path, displayName ?? null, mimeType ?? null),
 
-  drainPendingEvents(): Promise<CapturedNotificationEvent[]> {
-    if (Platform.OS !== 'android' || !RJNotificationNativeModule.drainPendingEvents) {
-      return Promise.resolve([]);
-    }
-    return RJNotificationNativeModule.drainPendingEvents();
-  },
+  // ---- WhatsApp status
+  getWhatsAppStatuses: () => call<WhatsAppStatusItem[]>('getWhatsAppStatuses', []),
+  saveStatusToGallery: (filePath: string) => call<string>('saveStatusToGallery', '', filePath),
 
-  getWhatsAppStatuses(): Promise<WhatsAppStatusItem[]> {
-    if (Platform.OS !== 'android' || !RJNotificationNativeModule.getWhatsAppStatuses) {
-      return Promise.resolve([]);
-    }
-    return RJNotificationNativeModule.getWhatsAppStatuses();
-  },
-
-  saveStatusToGallery(filePath: string): Promise<string> {
-    if (Platform.OS !== 'android' || !RJNotificationNativeModule.saveStatusToGallery) {
-      return Promise.resolve('');
-    }
-    return RJNotificationNativeModule.saveStatusToGallery(filePath);
-  },
-
-  addNotificationListener(
-    listener: (event: CapturedNotificationEvent) => void
-  ): EmitterSubscription | null {
+  /** Fired (without payload) whenever new messages or files are waiting in the native store. */
+  addStoreChangedListener(listener: () => void): EmitterSubscription | null {
     if (!eventEmitter) return null;
     try {
-      return eventEmitter.addListener('onNotificationCaptured', listener);
+      return eventEmitter.addListener('onCaptureStoreChanged', listener);
     } catch (err) {
-      console.warn('Failed to register notification captured listener:', err);
-      return null;
-    }
-  },
-
-  addRemovalListener(
-    listener: (event: CapturedNotificationEvent) => void
-  ): EmitterSubscription | null {
-    if (!eventEmitter) return null;
-    try {
-      return eventEmitter.addListener('onNotificationRemoved', listener);
-    } catch (err) {
-      console.warn('Failed to register notification removal listener:', err);
+      console.warn('Failed to register capture listener:', err);
       return null;
     }
   },

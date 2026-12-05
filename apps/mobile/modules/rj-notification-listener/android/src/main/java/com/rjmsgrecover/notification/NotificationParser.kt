@@ -4,49 +4,196 @@ import android.app.Notification
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
+
+data class ParsedMessage(
+    val sender: String?,
+    val text: String?,
+    val timestamp: Long,
+    val fromUser: Boolean,
+    val dataUri: Uri?,
+    val dataMime: String?
+)
+
+data class ParsedNotification(
+    val packageName: String,
+    val appName: String,
+    val postTime: Long,
+    val title: String?,
+    val conversationTitle: String?,
+    val isGroup: Boolean,
+    val usedMessagingStyle: Boolean,
+    val largeIcon: Bitmap?,
+    val picture: Bitmap?,
+    val messages: List<ParsedMessage>
+)
 
 class NotificationParser(private val context: Context) {
 
-    private fun saveBitmap(bitmap: Bitmap, packageName: String): String? {
+    private val mediaRoot: File
+        get() = File(context.filesDir, "saved_media").apply { if (!exists()) mkdirs() }
+
+    fun parse(sbn: StatusBarNotification): ParsedNotification? {
+        val n = sbn.notification ?: return null
+        val extras = n.extras ?: return null
+
+        // Summaries ("5 messages from 3 chats"), ongoing calls, uploads, backups: not messages.
+        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return null
+        if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0) return null
+        if ((n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0) return null
+        when (n.category) {
+            Notification.CATEGORY_CALL,
+            Notification.CATEGORY_PROGRESS,
+            Notification.CATEGORY_SERVICE,
+            Notification.CATEGORY_TRANSPORT,
+            Notification.CATEGORY_SYSTEM,
+            Notification.CATEGORY_ALARM,
+            "missed_call" -> return null
+        }
+
+        val pkg = sbn.packageName
+        val title = MediaKinds.cleanTitle(extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+        val conversationTitle =
+            MediaKinds.cleanTitle(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString())
+
+        val messages = mutableListOf<ParsedMessage>()
+        var usedMessagingStyle = false
+        var isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+
+        val style = try {
+            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
+        } catch (e: Exception) {
+            null
+        }
+
+        if (style != null && style.messages.isNotEmpty()) {
+            usedMessagingStyle = true
+            if (style.isGroupConversation) isGroup = true
+            val userName = style.user.name?.toString()
+            for (msg in style.messages) {
+                val person = msg.person
+                val personName = person?.name?.toString()
+                val fromUser = person == null || (userName != null && personName == userName && person.key == style.user.key)
+                messages.add(
+                    ParsedMessage(
+                        sender = if (fromUser) "You" else personName,
+                        text = msg.text?.toString(),
+                        timestamp = msg.timestamp,
+                        fromUser = fromUser,
+                        dataUri = msg.dataUri,
+                        dataMime = msg.dataMimeType
+                    )
+                )
+            }
+        } else {
+            val body = bigText ?: text
+            if (!body.isNullOrBlank()) {
+                messages.add(
+                    ParsedMessage(
+                        sender = title,
+                        text = body,
+                        timestamp = sbn.postTime,
+                        fromUser = false,
+                        dataUri = null,
+                        dataMime = null
+                    )
+                )
+            }
+        }
+
+        val picture = extractPicture(extras)
+        if (messages.isEmpty() && picture != null) {
+            messages.add(ParsedMessage(title, text, sbn.postTime, false, null, null))
+        }
+        if (messages.isEmpty()) return null
+
+        return ParsedNotification(
+            packageName = pkg,
+            appName = getAppName(pkg),
+            postTime = sbn.postTime,
+            title = title,
+            conversationTitle = conversationTitle,
+            isGroup = isGroup || (conversationTitle != null && conversationTitle != title),
+            usedMessagingStyle = usedMessagingStyle,
+            largeIcon = bitmapFrom(extras.get(Notification.EXTRA_LARGE_ICON)) ?: bitmapFrom(n.getLargeIcon()),
+            picture = picture,
+            messages = messages
+        )
+    }
+
+    // ------------------------------------------------------------ bitmaps & files
+
+    @Suppress("DEPRECATION")
+    private fun extractPicture(extras: Bundle): Bitmap? {
+        var bmp = bitmapFrom(extras.get(Notification.EXTRA_PICTURE))
+        if (bmp == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            bmp = bitmapFrom(extras.get(Notification.EXTRA_PICTURE_ICON))
+        }
+        return bmp
+    }
+
+    private fun bitmapFrom(obj: Any?): Bitmap? {
         return try {
-            val mediaDir = File(context.filesDir, "saved_media")
-            if (!mediaDir.exists()) mediaDir.mkdirs()
-            val file = File(mediaDir, "img_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")
-            val fos = FileOutputStream(file)
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
-            fos.flush()
-            fos.close()
-            file.absolutePath
+            when (obj) {
+                null -> null
+                is Bitmap -> obj
+                is Icon -> drawableToBitmap(obj.loadDrawable(context))
+                is BitmapDrawable -> obj.bitmap
+                else -> null
+            }
         } catch (e: Exception) {
             null
         }
     }
 
-    private fun copyUriToFile(uri: Uri, mimeType: String?): String? {
+    private fun drawableToBitmap(d: Drawable?): Bitmap? {
+        if (d == null) return null
+        if (d is BitmapDrawable && d.bitmap != null) return d.bitmap
+        val w = if (d.intrinsicWidth > 0) d.intrinsicWidth else 128
+        val h = if (d.intrinsicHeight > 0) d.intrinsicHeight else 128
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        d.setBounds(0, 0, w, h)
+        d.draw(canvas)
+        return bmp
+    }
+
+    /** Saves a big picture attached to a notification (Instagram/Telegram previews). */
+    fun saveBitmap(bitmap: Bitmap): File? {
         return try {
-            val mediaDir = File(context.filesDir, "saved_media")
-            if (!mediaDir.exists()) mediaDir.mkdirs()
-            val ext = when {
-                mimeType?.contains("image") == true -> "jpg"
-                mimeType?.contains("video") == true -> "mp4"
-                mimeType?.contains("pdf") == true -> "pdf"
-                else -> "jpg"
-            }
-            val file = File(mediaDir, "media_${System.currentTimeMillis()}_${(1000..9999).random()}.$ext")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(file).use { output ->
-                    input.copyTo(output)
-                }
+            val dir = File(mediaRoot, "images").apply { if (!exists()) mkdirs() }
+            val file = File(dir, "notif_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            if (file.length() > 0) file else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Saves the contact / group picture once per day per chat. This is only the avatar,
+     * never treated as a message photo.
+     */
+    fun saveAvatar(bitmap: Bitmap, pkg: String, chatKey: String): String? {
+        return try {
+            val dir = File(mediaRoot, "avatars").apply { if (!exists()) mkdirs() }
+            val file = File(dir, "${sha1("$pkg|$chatKey")}.png")
+            val dayMs = 24L * 60 * 60 * 1000
+            if (!file.exists() || System.currentTimeMillis() - file.lastModified() > dayMs) {
+                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             if (file.exists() && file.length() > 0) file.absolutePath else null
         } catch (e: Exception) {
@@ -54,184 +201,28 @@ class NotificationParser(private val context: Context) {
         }
     }
 
-    private fun extractBitmap(obj: Any?): Bitmap? {
-        if (obj == null) return null
-        if (obj is Bitmap) return obj
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && obj is Icon) {
-            return try {
-                val drawable = obj.loadDrawable(context)
-                if (drawable is BitmapDrawable) {
-                    drawable.bitmap
-                } else null
-            } catch (e: Exception) {
+    /** Copies an inline MessagingStyle attachment (content:// uri) into private storage. */
+    fun copyUriToFile(uri: Uri, mimeType: String?): File? {
+        return try {
+            val folder = when (MediaKinds.categoryForName("x", mimeType)) {
+                "image" -> "images"
+                "video" -> "videos"
+                "audio" -> "audio"
+                else -> "documents"
+            }
+            val dir = File(mediaRoot, folder).apply { if (!exists()) mkdirs() }
+            val ext = MediaKinds.extensionForMime(mimeType)
+            val file = File(dir, "inline_${System.currentTimeMillis()}_${(1000..9999).random()}.$ext")
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { inp -> FileOutputStream(file).use { out -> inp.copyTo(out) } }
+            if (file.length() > 0) file else {
+                file.delete()
                 null
             }
-        }
-        return null
-    }
-
-    private fun findRecentWhatsAppMedia(): String? {
-        return try {
-            val mediaDirs = listOf(
-                "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images",
-                "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video",
-                "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents",
-                "/storage/emulated/0/Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Images",
-                "/storage/emulated/0/WhatsApp/Media/WhatsApp Images"
-            )
-            val now = System.currentTimeMillis()
-            for (path in mediaDirs) {
-                val dir = File(path)
-                if (dir.exists() && dir.isDirectory) {
-                    val recentFiles = dir.listFiles { f ->
-                        f.isFile && !f.name.startsWith(".") && (now - f.lastModified()) < 120_000 // Last 2 mins
-                    }
-                    if (!recentFiles.isNullOrEmpty()) {
-                        val newest = recentFiles.maxByOrNull { it.lastModified() }
-                        if (newest != null && newest.length() > 0) {
-                            val mediaDir = File(context.filesDir, "saved_media")
-                            if (!mediaDir.exists()) mediaDir.mkdirs()
-                            val dest = File(mediaDir, "wa_${System.currentTimeMillis()}_${newest.name}")
-                            newest.copyTo(dest, overwrite = true)
-                            return dest.absolutePath
-                        }
-                    }
-                }
-            }
-            null
         } catch (e: Exception) {
+            // Many apps do not grant read access to listeners; the media watcher covers those.
             null
         }
-    }
-
-    fun parse(sbn: StatusBarNotification): RawNotificationData? {
-        val notification = sbn.notification ?: return null
-        val extras = notification.extras ?: return null
-
-        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-
-        // 1. Extract attached image / photo from extras
-        var attachedImageUri: String? = null
-        var attachedMimeType: String? = null
-        try {
-            var pictureBitmap: Bitmap? = extractBitmap(extras.get(Notification.EXTRA_PICTURE))
-                ?: extractBitmap(extras.getParcelable(Notification.EXTRA_PICTURE))
-
-            if (pictureBitmap == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                pictureBitmap = extractBitmap(extras.get(Notification.EXTRA_PICTURE_ICON))
-            }
-
-            if (pictureBitmap == null) {
-                val largeIconBmp = extractBitmap(extras.get(Notification.EXTRA_LARGE_ICON))
-                if (largeIconBmp != null && (largeIconBmp.width >= 120 || largeIconBmp.height >= 120)) {
-                    pictureBitmap = largeIconBmp
-                }
-            }
-
-            if (pictureBitmap != null) {
-                val savedPath = saveBitmap(pictureBitmap, sbn.packageName)
-                if (savedPath != null) {
-                    attachedImageUri = "file://$savedPath"
-                    attachedMimeType = "image/jpeg"
-                }
-            }
-        } catch (e: Exception) {
-            // Safe fallback
-        }
-
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        val conversationTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
-
-        val isGroupConversation = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) ||
-                !conversationTitle.isNullOrBlank()
-
-        val combinedText = "${bigText ?: text ?: ""} ${title ?: ""}"
-        val looksLikeMedia = combinedText.contains("photo", ignoreCase = true) ||
-                combinedText.contains("image", ignoreCase = true) ||
-                combinedText.contains("video", ignoreCase = true) ||
-                combinedText.contains("document", ignoreCase = true) ||
-                combinedText.contains("फोटो") ||
-                combinedText.contains("📷") ||
-                combinedText.contains("🎥") ||
-                combinedText.contains("📄")
-
-        // If notification looks like a photo/media and no bitmap extracted yet, check recent WhatsApp storage
-        if (attachedImageUri == null && looksLikeMedia && sbn.packageName.contains("whatsapp")) {
-            val diskPath = findRecentWhatsAppMedia()
-            if (diskPath != null) {
-                attachedImageUri = "file://$diskPath"
-                attachedMimeType = if (diskPath.endsWith(".mp4", true)) "video/mp4" else "image/jpeg"
-            }
-        }
-
-        val extractedMessages = mutableListOf<ExtractedMessage>()
-
-        // 2. Extract modern Android MessagingStyle notifications
-        val messagingStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
-        if (messagingStyle != null) {
-            val messages = messagingStyle.messages
-            for (msg in messages) {
-                val person = msg.person?.name?.toString() ?: msg.sender?.toString()
-                val msgText = msg.text?.toString()
-                val msgTime = msg.timestamp
-                var uri = attachedImageUri
-                var mimeType = msg.dataMimeType ?: attachedMimeType
-
-                if (msg.dataUri != null) {
-                    val saved = copyUriToFile(msg.dataUri!!, msg.dataMimeType)
-                    if (saved != null) {
-                        uri = "file://$saved"
-                        mimeType = msg.dataMimeType ?: "image/jpeg"
-                    }
-                }
-
-                if (!msgText.isNullOrBlank() || uri != null) {
-                    extractedMessages.add(
-                        ExtractedMessage(
-                            sender = person,
-                            text = msgText,
-                            timestamp = if (msgTime > 0) msgTime else sbn.postTime,
-                            dataMimeType = mimeType,
-                            dataUri = uri
-                        )
-                    )
-                }
-            }
-        }
-
-        // 3. Fallback to basic notification text
-        if (extractedMessages.isEmpty()) {
-            val resolvedText = bigText ?: text
-            if (!resolvedText.isNullOrBlank() || !title.isNullOrBlank() || attachedImageUri != null) {
-                extractedMessages.add(
-                    ExtractedMessage(
-                        sender = title,
-                        text = resolvedText,
-                        timestamp = sbn.postTime,
-                        dataMimeType = attachedMimeType,
-                        dataUri = attachedImageUri
-                    )
-                )
-            }
-        }
-
-        return RawNotificationData(
-            packageName = sbn.packageName,
-            postTime = sbn.postTime,
-            notificationId = sbn.id,
-            tag = sbn.tag,
-            key = sbn.key,
-            title = title,
-            text = bigText ?: text,
-            subText = subText,
-            conversationTitle = conversationTitle,
-            isGroupConversation = isGroupConversation,
-            isGroupSummary = isGroupSummary,
-            messages = extractedMessages
-        )
     }
 
     fun getAppName(packageName: String): String {
@@ -255,5 +246,10 @@ class NotificationParser(private val context: Context) {
                 else -> packageName
             }
         }
+    }
+
+    private fun sha1(s: String): String {
+        val bytes = MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 }

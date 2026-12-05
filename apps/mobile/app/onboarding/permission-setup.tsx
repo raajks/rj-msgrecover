@@ -11,11 +11,15 @@ export default function PermissionSetupScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const [notificationGranted, setNotificationGranted] = useState(false);
+  const [storageGranted, setStorageGranted] = useState(false);
+  const [batteryOk, setBatteryOk] = useState(true);
 
   const checkStatus = async () => {
     try {
-      const granted = await NotificationService.checkPermission();
-      setNotificationGranted(granted);
+      const health = await NotificationService.getHealth();
+      setNotificationGranted(health.notificationAccess);
+      setStorageGranted(health.storageAccess);
+      setBatteryOk(health.batteryUnrestricted);
     } catch {
       setNotificationGranted(false);
     }
@@ -74,9 +78,10 @@ export default function PermissionSetupScreen() {
             Important Legal & Technical Notice
           </Text>
           <Text style={[styles.cardBody, { color: colors.secondaryText }]}>
-            • We cannot recover messages sent before this app was installed.{"\n"}
-            • We do not access WhatsApp's or Telegram's internal encrypted databases.{"\n"}
-            • If an Android notification is dismissed or swiped away, it is categorized as a dismissal event, NOT proof that the sender deleted it.
+            • Only messages that arrive as a notification after setup can be saved (not old chats, not chats you had open on screen, not muted chats).{"\n"}
+            • Photos, videos, PDFs and voice notes are saved when WhatsApp/Telegram downloads them — keep media auto-download on.{"\n"}
+            • Instagram and Snapchat do not save received media to phone storage, so only their message text can be saved.{"\n"}
+            • A message is marked "deleted by sender" only when the chat app shows "This message was deleted".
           </Text>
         </Card>
 
@@ -95,6 +100,33 @@ export default function PermissionSetupScreen() {
             title={notificationGranted ? 'Access Granted ✓' : 'Enable Notification Access'}
             onPress={handleGrantNotification}
             variant={notificationGranted ? 'secondary' : 'primary'}
+            style={{ marginBottom: 12 }}
+          />
+
+          <View style={styles.statusRow}>
+            <Text style={[styles.statusLabel, { color: colors.primaryText }]}>
+              All files access (photos, videos, PDFs):
+            </Text>
+            <Badge label={storageGranted ? 'ALLOWED' : 'ACTION REQUIRED'} variant={storageGranted ? 'success' : 'warning'} />
+          </View>
+          <Button
+            title={storageGranted ? 'File Access Granted ✓' : 'Allow All Files Access'}
+            onPress={async () => {
+              await NotificationService.requestStorageAccess();
+              checkStatus();
+            }}
+            variant={storageGranted ? 'secondary' : 'primary'}
+            style={{ marginBottom: 12 }}
+          />
+
+          <View style={styles.statusRow}>
+            <Text style={[styles.statusLabel, { color: colors.primaryText }]}>Run in background:</Text>
+            <Badge label={batteryOk ? 'UNRESTRICTED' : 'RESTRICTED'} variant={batteryOk ? 'success' : 'warning'} />
+          </View>
+          <Button
+            title={batteryOk ? 'Battery Unrestricted ✓' : 'Remove Battery Restriction'}
+            onPress={() => NotificationService.requestBatteryUnrestricted()}
+            variant={batteryOk ? 'secondary' : 'primary'}
             style={{ marginBottom: 12 }}
           />
 

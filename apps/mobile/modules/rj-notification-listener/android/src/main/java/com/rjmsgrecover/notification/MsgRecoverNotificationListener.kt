@@ -1,58 +1,81 @@
 package com.rjmsgrecover.notification
 
+import android.content.Context
 import android.service.notification.NotificationListenerService
-import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import java.util.Collections
 
 class MsgRecoverNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "RJMsgRecoverListener"
+        private const val PREFS = "rj_listener_prefs"
+        private const val KEY_PACKAGES = "supported_packages"
 
         @Volatile
         var isConnected: Boolean = false
             private set
 
-        // User-configurable supported packages
-        val supportedPackages: MutableSet<String> = Collections.synchronizedSet(
-            mutableSetOf(
-                "com.whatsapp",
-                "com.whatsapp.w4b",
-                "org.telegram.messenger",
-                "com.facebook.orca",
-                "com.instagram.android",
-                "com.google.android.apps.messaging",
-                "com.samsung.android.messaging",
-                "org.thoughtcrime.securesms",
-                "com.snapchat.android",
-                "com.truecaller",
-                "com.discord"
-            )
+        val DEFAULT_PACKAGES = setOf(
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "org.telegram.messenger",
+            "org.telegram.plus",
+            "org.thunderdog.challegram",
+            "com.facebook.orca",
+            "com.facebook.mlite",
+            "com.instagram.android",
+            "com.snapchat.android",
+            "com.google.android.apps.messaging",
+            "com.samsung.android.messaging",
+            "com.android.mms",
+            "org.thoughtcrime.securesms",
+            "com.truecaller",
+            "com.discord",
+            "com.viber.voip",
+            "jp.naver.line.android",
+            "com.imo.android.imoim",
+            "com.sharechat.app",
+            "com.facebook.katana",
+            "com.linkedin.android",
+            "com.twitter.android"
         )
 
-        val pendingQueue: MutableList<NormalizedNotificationEvent> = Collections.synchronizedList(mutableListOf())
+        @Volatile
+        private var cachedPackages: Set<String>? = null
 
-        var eventCallback: ((NormalizedNotificationEvent) -> Unit)? = null
-    }
+        fun getSupportedPackages(context: Context): Set<String> {
+            cachedPackages?.let { return it }
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val saved = prefs.getStringSet(KEY_PACKAGES, null)
+            val result = saved?.toSet() ?: DEFAULT_PACKAGES
+            cachedPackages = result
+            return result
+        }
 
-    private lateinit var parser: NotificationParser
-    private lateinit var deduplicator: DeduplicationManager
-    private lateinit var normalizer: NotificationEventNormalizer
-
-    override fun onCreate() {
-        super.onCreate()
-        parser = NotificationParser(applicationContext)
-        deduplicator = DeduplicationManager(500)
-        normalizer = NotificationEventNormalizer(deduplicator, parser)
-        Log.i(TAG, "RJ MsgRecover NotificationListenerService created")
+        fun setSupportedPackages(context: Context, packages: Set<String>) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putStringSet(KEY_PACKAGES, HashSet(packages))
+                .apply()
+            cachedPackages = packages.toSet()
+        }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         isConnected = true
-        Log.i(TAG, "Notification listener connected successfully")
+        Log.i(TAG, "Notification listener connected")
+        MediaWatcher.get(applicationContext).start()
+        // Pick up anything still sitting in the shade (e.g. after a reboot or app update).
+        try {
+            val supported = getSupportedPackages(applicationContext)
+            activeNotifications?.forEach { sbn ->
+                if (supported.contains(sbn.packageName)) CaptureProcessor.get(applicationContext).submit(sbn)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read active notifications: ${e.message}")
+        }
     }
 
     override fun onListenerDisconnected() {
@@ -62,37 +85,13 @@ class MsgRecoverNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        super.onNotificationPosted(sbn)
         if (sbn == null) return
-
-        val pkg = sbn.packageName
-        if (!supportedPackages.contains(pkg)) {
-            return
-        }
-
-        try {
-            val raw = parser.parse(sbn) ?: return
-            val normalizedEvents = normalizer.normalize(raw)
-
-            for (event in normalizedEvents) {
-                Log.d(TAG, "Legitimate notification captured: [${event.sourceAppName}] from ${event.senderName}")
-                val cb = eventCallback
-                if (cb != null) {
-                    cb.invoke(event)
-                } else {
-                    synchronized(pendingQueue) {
-                        if (pendingQueue.size > 200) pendingQueue.removeAt(0)
-                        pendingQueue.add(event)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error parsing notification from $pkg: ${e.message}")
-        }
+        if (!getSupportedPackages(applicationContext).contains(sbn.packageName)) return
+        CaptureProcessor.get(applicationContext).submit(sbn)
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
-        super.onNotificationRemoved(sbn, rankingMap, reason)
-        // Shade removal is just user interaction or app update, do NOT create a fake "System Event" message row
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        // A notification leaving the shade (opened, swiped, read on another device) is NOT a
+        // sender deletion, so nothing is recorded. Stored messages are never removed here.
     }
 }

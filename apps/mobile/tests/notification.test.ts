@@ -1,64 +1,129 @@
-import { NotificationService } from '../src/services/NotificationService';
+﻿import { NotificationService } from '../src/services/NotificationService';
+import { MessageRepository } from '../src/repositories/MessageRepository';
+import { MediaRepository } from '../src/repositories/MediaRepository';
 import { CapturedNotificationEvent } from '../modules/rj-notification-listener';
+// Same file jest maps 'react-native' to, so this is the fake native store the service drains.
+import { nativeStore } from './__mocks__/react-native';
 
-describe('Notification Service & Capture Logic Tests', () => {
+function event(overrides: Partial<CapturedNotificationEvent>): CapturedNotificationEvent {
+  return {
+    eventId: `evt-${Math.random().toString(36).slice(2)}`,
+    sourcePackage: 'com.whatsapp',
+    sourceAppName: 'WhatsApp',
+    senderName: 'Alex Johnson',
+    conversationTitle: 'Alex Johnson',
+    messageText: 'Hello',
+    messageType: 'text',
+    receivedAt: Date.now(),
+    capturedAt: Date.now(),
+    deletionStatus: 'active',
+    isGroupConversation: false,
+    captureCompleteness: 'full',
+    ...overrides,
+  };
+}
+
+describe('NotificationService: importing from the native capture store', () => {
   beforeEach(() => {
-    NotificationService.init();
+    nativeStore.reset();
   });
 
-  it('correctly dispatches captured incoming notification events to subscribers', (done) => {
-    const unsubscribe = NotificationService.subscribe((event: CapturedNotificationEvent) => {
-      expect(event.eventId).toBeDefined();
-      expect(event.sourcePackage).toBe('com.whatsapp');
-      expect(event.sourceAppName).toBe('WhatsApp');
-      expect(event.senderName).toBe('Alex Johnson');
-      expect(event.messageText).toBe('Hello from WhatsApp Notification!');
-      expect(event.deletionStatus).toBe('active');
-      unsubscribe();
-      done();
+  it('imports captured messages, acknowledges them and notifies subscribers', async () => {
+    const e = event({ messageText: 'Hello from WhatsApp Notification!' });
+    nativeStore.events.push(e);
+
+    let calls = 0;
+    const unsubscribe = NotificationService.subscribe(() => {
+      calls++;
     });
 
-    NotificationService.simulateCapturedNotification({
+    const imported = await NotificationService.importPending();
+    unsubscribe();
+
+    expect(imported).toBe(1);
+    expect(calls).toBe(1);
+    expect(nativeStore.ackedEvents).toContain(e.eventId);
+
+    const saved = await MessageRepository.getById(e.eventId);
+    expect(saved?.messageText).toBe('Hello from WhatsApp Notification!');
+    expect(saved?.deletionStatus).toBe('active');
+  });
+
+  it('does not store the same message twice', async () => {
+    const e = event({ messageText: 'only once' });
+    expect(await MessageRepository.save(e)).toBe(true);
+    expect(await MessageRepository.save(e)).toBe(false);
+  });
+
+  it('links a preserved file to its "ðŸ“· Photo" message', async () => {
+    const e = event({ messageText: 'ðŸ“· Photo', messageType: 'media', mediaHint: 'image' });
+    nativeStore.events.push(e);
+    nativeStore.media.push({
+      mediaId: 'media-1',
+      fileUri: 'file:///data/user/0/app/files/saved_media/images/IMG-1.jpg',
+      thumbnailUri: null,
+      originalName: 'IMG-1.jpg',
+      mimeType: 'image/jpeg',
+      category: 'image',
+      fileSize: 2048,
       sourcePackage: 'com.whatsapp',
       sourceAppName: 'WhatsApp',
+      capturedAt: Date.now(),
+      linkedEventId: e.eventId,
       senderName: 'Alex Johnson',
-      messageText: 'Hello from WhatsApp Notification!',
+      conversationTitle: 'Alex Johnson',
     });
+
+    await NotificationService.importPending();
+
+    const msg = await MessageRepository.getById(e.eventId);
+    expect(msg?.attachmentUri).toContain('IMG-1.jpg');
+    expect(msg?.attachmentMimeType).toBe('image/jpeg');
+    expect(nativeStore.ackedMedia).toContain('media-1');
+
+    const media = await MediaRepository.getById('media-1');
+    expect(media?.messageId).toBe(e.eventId);
+    expect(media?.senderName).toBe('Alex Johnson');
   });
 
-  it('correctly handles notification removal without falsely claiming sender deletion', (done) => {
-    const unsubscribe = NotificationService.subscribe((event: CapturedNotificationEvent) => {
-      // Must categorize as user dismissal or system cancellation, NOT sender deletion
-      expect(event.deletionStatus).toBe('notification_dismissed_by_user');
-      expect(event.deletionStatus).not.toBe('sender_deleted');
-      unsubscribe();
-      done();
-    });
+  it('marks the original as deleted by sender when a deletion notice arrives', async () => {
+    const original = event({ messageText: 'secret plan' });
+    await MessageRepository.save(original);
 
-    NotificationService.simulateCapturedNotification({
-      sourcePackage: 'org.telegram.messenger',
-      sourceAppName: 'Telegram',
-      deletionStatus: 'notification_dismissed_by_user',
-      messageText: 'Notification removed from shade (Reason: 2)',
-    });
+    await MessageRepository.save(
+      event({
+        messageText: 'This message was deleted',
+        deletionStatus: 'deletion_notice',
+        deletedTargetId: original.eventId,
+      })
+    );
+
+    const after = await MessageRepository.getById(original.eventId);
+    expect(after?.deletionStatus).toBe('deleted_by_sender');
+    // The original text is still there.
+    expect(after?.messageText).toBe('secret plan');
   });
 
-  it('supports multiple independent subscribers cleanly', () => {
+  it('supports multiple independent subscribers cleanly', async () => {
     let sub1Calls = 0;
     let sub2Calls = 0;
+    const un1 = NotificationService.subscribe(() => {
+      sub1Calls++;
+    });
+    const un2 = NotificationService.subscribe(() => {
+      sub2Calls++;
+    });
 
-    const un按1 = NotificationService.subscribe(() => { sub1Calls++; });
-    const un按2 = NotificationService.subscribe(() => { sub2Calls++; });
-
-    NotificationService.simulateCapturedNotification({ messageText: 'Event 1' });
+    nativeStore.events.push(event({ messageText: 'Event 1' }));
+    await NotificationService.importPending();
     expect(sub1Calls).toBe(1);
     expect(sub2Calls).toBe(1);
 
-    un按1();
-    NotificationService.simulateCapturedNotification({ messageText: 'Event 2' });
+    un1();
+    nativeStore.events.push(event({ messageText: 'Event 2' }));
+    await NotificationService.importPending();
     expect(sub1Calls).toBe(1);
     expect(sub2Calls).toBe(2);
-
-    un按2();
+    un2();
   });
 });
