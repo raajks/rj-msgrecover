@@ -147,7 +147,8 @@ class NotificationParser(private val context: Context) {
         }
         if (bmp == null) {
             bmp = try {
-                Notification.WearableExtender(notification).background?.let { toSoftwareBitmap(it) }
+                val wearable = extras.getBundle("android.wearable.EXTENSIONS")
+                bitmapFrom(wearable?.get("background"))
             } catch (e: Exception) {
                 null
             }
