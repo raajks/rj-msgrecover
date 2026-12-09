@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { RJNotificationListener } from '../../modules/rj-notification-listener';
 
 function errorText(err: any): string {
@@ -8,13 +8,50 @@ function errorText(err: any): string {
   return err?.message || 'Something went wrong.';
 }
 
-/** Open, save and share preserved files. All paths are app-private file:// URIs. */
+/** Open, play, save, share preserved files, and launch links / source apps. */
 export const FileActions = {
   async open(uri: string, mimeType?: string | null) {
     try {
       await RJNotificationListener.openFile(uri, mimeType);
     } catch (err) {
       Alert.alert('Cannot open file', errorText(err));
+    }
+  },
+
+  async playVideo(uri: string, title?: string | null, mimeType?: string | null) {
+    try {
+      if (RJNotificationListener.isAvailable) {
+        await RJNotificationListener.playVideoInApp(uri, title);
+      } else {
+        await RJNotificationListener.openFile(uri, mimeType || 'video/mp4');
+      }
+    } catch {
+      await FileActions.open(uri, mimeType || 'video/mp4');
+    }
+  },
+
+  async openUrl(url: string) {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Cannot open link', 'No app on this device can open this link.');
+    }
+  },
+
+  async openSourceApp(packageName: string, deepLinkUrl?: string | null) {
+    try {
+      const ok = await RJNotificationListener.openExternalApp(packageName, deepLinkUrl);
+      if (!ok && deepLinkUrl) {
+        await Linking.openURL(deepLinkUrl);
+      }
+    } catch {
+      if (deepLinkUrl) {
+        Linking.openURL(deepLinkUrl).catch(() =>
+          Alert.alert('Cannot open app', 'Please check if the app is installed.')
+        );
+      } else {
+        Alert.alert('Cannot open app', 'Please check if the app is installed.');
+      }
     }
   },
 

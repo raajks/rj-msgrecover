@@ -69,6 +69,8 @@ export interface ArchiveStats {
 const HINT_LABELS: Record<string, string> = {
   image: '📷 Photo',
   video: '🎥 Video',
+  reel: '🎬 Reel / Post',
+  snap: '👻 Snap',
   audio: '🎵 Audio',
   voice: '🎤 Voice message',
   document: '📄 Document',

@@ -80,7 +80,8 @@ export default function PermissionSetupScreen() {
           <Text style={[styles.cardBody, { color: colors.secondaryText }]}>
             • Only messages that arrive as a notification after setup can be saved (not old chats, not chats you had open on screen, not muted chats).{"\n"}
             • Photos, videos, PDFs and voice notes are saved when WhatsApp/Telegram downloads them — keep media auto-download on.{"\n"}
-            • Instagram and Snapchat do not save received media to phone storage, so only their message text can be saved.{"\n"}
+            • Instagram shared links, reels, posts and notification previews can be opened directly; saved Instagram/Snapchat media is also archived.{"\n"}
+            • Unopened Snapchat Snaps stay encrypted inside Snapchat per Android OS security; text chats and saved Snap media are shown.{"\n"}
             • A message is marked "deleted by sender" only when the chat app shows "This message was deleted".
           </Text>
         </Card>

@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { MessageRepository, ConversationThread } from '../../src/repositories/MessageRepository';
 import { MediaRepository, LocalMediaRecord } from '../../src/repositories/MediaRepository';
 import { NotificationService } from '../../src/services/NotificationService';
-import { WhatsAppStatusItem } from '../../modules/rj-notification-listener';
+import { WhatsAppStatusItem, RJNotificationListener } from '../../modules/rj-notification-listener';
 import { FileActions, formatBytes } from '../../src/services/FileActions';
 import { MediaViewer, ViewerItem } from '../../src/components/MediaViewer';
 import { appMetaFor } from '../../src/theme/appMeta';
@@ -62,6 +62,8 @@ export default function MessagesListScreen() {
   const [fileFilter, setFileFilter] = useState<'all' | 'document' | 'audio'>('all');
   const [statuses, setStatuses] = useState<WhatsAppStatusItem[]>([]);
   const [tabLoading, setTabLoading] = useState(false);
+  const [storageAccess, setStorageAccess] = useState(true);
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
 
   const [viewer, setViewer] = useState<ViewerItem | null>(null);
 
@@ -110,6 +112,7 @@ export default function MessagesListScreen() {
   }, []);
 
   const loadActive = useCallback(() => {
+    NotificationService.hasStorageAccess().then(setStorageAccess).catch(() => {});
     if (activeTab === 'Chats') loadConversations();
     else if (activeTab === 'Media') loadMedia();
     else if (activeTab === 'Files') loadFiles();
@@ -122,13 +125,17 @@ export default function MessagesListScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      NotificationService.importPending().finally(loadActive);
+      RJNotificationListener.scanMediaNow()
+        .catch(() => {})
+        .finally(() => NotificationService.importPending().finally(loadActive));
     }, [loadActive])
   );
 
   useEffect(() => NotificationService.subscribe(loadActive), [loadActive]);
 
   const refresh = useCallback(async () => {
+    await RJNotificationListener.scanMediaNow().catch(() => {});
+    await new Promise((r) => setTimeout(r, 800));
     await NotificationService.importPending().catch(() => {});
     loadActive();
   }, [loadActive]);
@@ -344,6 +351,22 @@ export default function MessagesListScreen() {
 
       {activeTab === 'Media' && (
         <View style={{ flex: 1 }}>
+          {!storageAccess && (
+            <TouchableOpacity
+              style={styles.accessBanner}
+              activeOpacity={0.85}
+              onPress={async () => {
+                await NotificationService.requestStorageAccess();
+                loadActive();
+              }}
+            >
+              <Ionicons name="folder-open-outline" size={18} color="#FFB800" style={{ marginRight: 8 }} />
+              <Text style={styles.accessBannerText}>
+                Enable "All files access" so WhatsApp / Telegram photos & videos appear here automatically.
+              </Text>
+              <Text style={styles.accessBannerBtn}>Allow</Text>
+            </TouchableOpacity>
+          )}
           <View style={styles.subFilterRow}>
             {(['all', 'image', 'video'] as const).map((cat) => (
               <TouchableOpacity
@@ -369,13 +392,14 @@ export default function MessagesListScreen() {
                 ? renderEmpty(
                     'images-outline',
                     'No photos or videos yet',
-                    'Photos and videos received on WhatsApp / Telegram are copied here as soon as they download — even if the sender deletes them later. Make sure "All files access" is on (Dashboard).'
+                    'Photos and videos received on WhatsApp / Telegram are copied here as soon as they download — even if the sender deletes them later.'
                   )
                 : null
             }
             renderItem={({ item }) => {
               const isVideo = item.mediaCategory === 'video';
               const thumb = isVideo ? item.thumbnailPath : item.filePath;
+              const broken = !!failedThumbs[item.id];
               return (
                 <TouchableOpacity
                   style={styles.gridItem}
@@ -391,8 +415,13 @@ export default function MessagesListScreen() {
                     })
                   }
                 >
-                  {thumb ? (
-                    <Image source={{ uri: thumb }} style={styles.gridThumb} resizeMode="cover" />
+                  {thumb && !broken ? (
+                    <Image
+                      source={{ uri: thumb }}
+                      style={styles.gridThumb}
+                      resizeMode="cover"
+                      onError={() => setFailedThumbs((prev) => ({ ...prev, [item.id]: true }))}
+                    />
                   ) : (
                     <View style={[styles.gridThumb, styles.gridPlaceholder]}>
                       <Ionicons name={isVideo ? 'videocam' : 'image'} size={28} color="#8696A0" />
@@ -489,12 +518,29 @@ export default function MessagesListScreen() {
           refreshing={tabLoading}
           onRefresh={loadStatuses}
           ListHeaderComponent={
-            <View style={styles.statusNotice}>
-              <Ionicons name="information-circle-outline" size={16} color="#00A884" style={{ marginRight: 6 }} />
-              <Text style={styles.statusNoticeText}>
-                View a status in WhatsApp once, then pull down here to refresh. Needs "All files access".
-              </Text>
-            </View>
+            !storageAccess ? (
+              <TouchableOpacity
+                style={styles.accessBanner}
+                activeOpacity={0.85}
+                onPress={async () => {
+                  await NotificationService.requestStorageAccess();
+                  loadActive();
+                }}
+              >
+                <Ionicons name="folder-open-outline" size={18} color="#FFB800" style={{ marginRight: 8 }} />
+                <Text style={styles.accessBannerText}>
+                  Allow "All files access" to view and download WhatsApp Status photos & videos.
+                </Text>
+                <Text style={styles.accessBannerBtn}>Allow</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.statusNotice}>
+                <Ionicons name="information-circle-outline" size={16} color="#00A884" style={{ marginRight: 6 }} />
+                <Text style={styles.statusNoticeText}>
+                  View a status in WhatsApp once, then pull down here to refresh.
+                </Text>
+              </View>
+            )
           }
           ListEmptyComponent={
             !tabLoading ? renderEmpty('aperture-outline', 'No statuses found', 'Open WhatsApp and view statuses first.') : null
@@ -504,14 +550,25 @@ export default function MessagesListScreen() {
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={() =>
-                  item.type === 'video'
-                    ? FileActions.open(item.uri, 'video/mp4')
-                    : setViewer({ uri: item.uri, mimeType: 'image/jpeg', name: item.fileName, subtitle: 'WhatsApp Status' })
+                  setViewer({
+                    uri: item.uri,
+                    thumbnailUri: item.thumbnailUri || undefined,
+                    mimeType: item.type === 'video' ? 'video/mp4' : 'image/jpeg',
+                    name: item.fileName,
+                    subtitle: 'WhatsApp Status',
+                  })
                 }
                 style={styles.statusThumb}
               >
                 {item.type === 'image' ? (
                   <Image source={{ uri: item.uri }} style={styles.statusImage} resizeMode="cover" />
+                ) : item.thumbnailUri ? (
+                  <>
+                    <Image source={{ uri: item.thumbnailUri }} style={styles.statusImage} resizeMode="cover" />
+                    <View style={styles.statusPlayOverlay}>
+                      <Ionicons name="play-circle" size={40} color="#FFFFFF" />
+                    </View>
+                  </>
                 ) : (
                   <View style={[styles.statusImage, styles.gridPlaceholder]}>
                     <Ionicons name="play-circle" size={44} color="#E9EDEF" />
@@ -679,8 +736,41 @@ const styles = StyleSheet.create({
     margin: 4,
     overflow: 'hidden',
   },
-  statusThumb: { width: '100%', height: 180 },
+  statusThumb: { width: '100%', height: 180, position: 'relative' },
   statusImage: { width: '100%', height: '100%' },
+  statusPlayOverlay: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    marginTop: -22,
+    marginLeft: -22,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 24,
+    padding: 2,
+  },
+  accessBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2A2212',
+    borderWidth: 1,
+    borderColor: '#FFB80055',
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 10,
+    borderRadius: 12,
+  },
+  accessBannerText: { color: '#F5E6B8', fontSize: 12, flex: 1, lineHeight: 16 },
+  accessBannerBtn: {
+    color: '#0F161C',
+    backgroundColor: '#FFB800',
+    fontSize: 12,
+    fontWeight: '800',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    marginLeft: 8,
+    overflow: 'hidden',
+  },
   statusActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10 },
   statusDateText: { color: '#8696A0', fontSize: 11 },
   saveStatusButton: { backgroundColor: '#00A884', padding: 6, borderRadius: 8 },

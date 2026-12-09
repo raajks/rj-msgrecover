@@ -5,7 +5,9 @@ import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaScannerConnection
+import android.media.ThumbnailUtils
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -13,6 +15,7 @@ import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.util.Size
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -204,7 +207,7 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
                     ComponentName(reactContext, MsgRecoverNotificationListener::class.java)
                 )
             }
-            if (MediaWatcher.hasStorageAccess(reactContext)) MediaWatcher.get(reactContext).start()
+            if (MediaWatcher.hasMediaReadAccess(reactContext)) MediaWatcher.get(reactContext).start()
             promise.resolve(true)
         } catch (e: Exception) {
             promise.resolve(false)
@@ -418,7 +421,76 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    @ReactMethod
+    fun playVideoInApp(path: String, title: String?, promise: Promise) {
+        try {
+            val file = toFile(path)
+            if (!file.exists()) {
+                promise.reject("FILE_NOT_FOUND", "Video file not found")
+                return
+            }
+            val intent = Intent(reactContext, MediaPlayerActivity::class.java).apply {
+                putExtra(MediaPlayerActivity.EXTRA_PATH, path)
+                putExtra(MediaPlayerActivity.EXTRA_TITLE, title ?: file.name)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            reactContext.startActivity(intent)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("PLAY_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun openExternalApp(packageName: String, deepLinkUrl: String?, promise: Promise) {
+        try {
+            if (!deepLinkUrl.isNullOrBlank()) {
+                try {
+                    val uriIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    reactContext.startActivity(uriIntent)
+                    promise.resolve(true)
+                    return
+                } catch (_: Exception) {
+                    // Fall back to package launch below
+                }
+            }
+            val launch = reactContext.packageManager.getLaunchIntentForPackage(packageName)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                reactContext.startActivity(launch)
+                promise.resolve(true)
+            } else {
+                promise.reject("APP_NOT_FOUND", "App not installed")
+            }
+        } catch (e: Exception) {
+            promise.reject("OPEN_APP_ERROR", e.message, e)
+        }
+    }
+
     // ------------------------------------------------------------ WhatsApp status
+
+    private fun statusThumbUri(video: File): String? {
+        return try {
+            val dir = File(File(reactContext.filesDir, "saved_media"), "status_thumbs").apply { if (!exists()) mkdirs() }
+            val out = File(dir, "${video.name}_${video.length()}.jpg")
+            if (!out.exists()) {
+                val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ThumbnailUtils.createVideoThumbnail(video, Size(360, 360), null)
+                } else {
+                    @Suppress("DEPRECATION")
+                    ThumbnailUtils.createVideoThumbnail(video.absolutePath, MediaStore.Images.Thumbnails.MINI_KIND)
+                }
+                if (bmp != null) {
+                    FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 75, it) }
+                }
+            }
+            if (out.exists() && out.length() > 0) fileUri(out.absolutePath) else null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     @ReactMethod
     fun getWhatsAppStatuses(promise: Promise) {
@@ -438,11 +510,13 @@ class RJNotificationModule(private val reactContext: ReactApplicationContext) :
                     f.isFile && MediaKinds.extensionOf(f.name) in setOf("jpg", "jpeg", "png", "webp", "mp4", "3gp")
                 } ?: continue
                 files.sortedByDescending { it.lastModified() }.forEach { file ->
+                    val isVideo = MediaKinds.categoryForName(file.name, null) == "video"
                     result.pushMap(Arguments.createMap().apply {
                         putString("id", file.absolutePath)
                         putString("uri", fileUri(file.absolutePath))
+                        putString("thumbnailUri", if (isVideo) statusThumbUri(file) else null)
                         putString("fileName", file.name)
-                        putString("type", if (MediaKinds.categoryForName(file.name, null) == "video") "video" else "image")
+                        putString("type", if (isVideo) "video" else "image")
                         putDouble("timestamp", file.lastModified().toDouble())
                         putDouble("size", file.length().toDouble())
                     })

@@ -21,8 +21,33 @@ import { NotificationService } from '../../src/services/NotificationService';
 import { FileActions, formatBytes } from '../../src/services/FileActions';
 import { MediaViewer, ViewerItem } from '../../src/components/MediaViewer';
 import { appMetaFor } from '../../src/theme/appMeta';
+import { RJNotificationListener } from '../../modules/rj-notification-listener';
 
 const { width } = Dimensions.get('window');
+
+const URL_REGEX = /(https?:\/\/[^\s<>"{}|\\^`[\]]+)/gi;
+
+function extractUrls(text?: string | null): string[] {
+  if (!text) return [];
+  return text.match(URL_REGEX) || [];
+}
+
+function isInstagramShare(m: LocalMessage, urls: string[]): boolean {
+  const pkg = (m.sourcePackage || '').toLowerCase();
+  const txt = (m.messageText || '').toLowerCase();
+  if (urls.some((u) => /instagram\.com\/(reel|reels|p|tv|stories)\//i.test(u))) return true;
+  if (m.mediaHint === 'reel') return true;
+  if (pkg.includes('instagram') && /\b(reel|post|story|clip)\b/i.test(txt)) return true;
+  return false;
+}
+
+function isSnapNotice(m: LocalMessage): boolean {
+  const pkg = (m.sourcePackage || '').toLowerCase();
+  const txt = (m.messageText || '').toLowerCase();
+  if (m.mediaHint === 'snap') return true;
+  if (pkg.includes('snapchat') && /\bsnap\b/i.test(txt)) return true;
+  return false;
+}
 
 type Row =
   | { kind: 'date'; key: string; label: string }
@@ -63,6 +88,8 @@ export default function ChatConversationScreen() {
   const [conversation, setConversation] = useState<ConversationThread | null>(null);
   const [loading, setLoading] = useState(true);
   const [viewer, setViewer] = useState<ViewerItem | null>(null);
+  const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
+  const [scanningId, setScanningId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -120,13 +147,33 @@ export default function ChatConversationScreen() {
     const subtitle = `${m.senderName} • ${dayLabel(m.receivedAt)} ${timeLabel(m.receivedAt)}`;
 
     if (kind === 'image') {
+      const broken = !!failedImgs[m.id];
       return (
         <TouchableOpacity
           activeOpacity={0.9}
           style={styles.mediaBox}
-          onPress={() => setViewer({ uri, mimeType: m.attachmentMimeType, name: m.attachmentName || 'Photo', subtitle })}
+          onPress={() =>
+            broken
+              ? FileActions.open(uri, m.attachmentMimeType)
+              : setViewer({ uri, mimeType: m.attachmentMimeType, name: m.attachmentName || 'Photo', subtitle })
+          }
         >
-          <Image source={{ uri }} style={styles.mediaImage} resizeMode="cover" />
+          {broken ? (
+            <View style={[styles.mediaImage, styles.mediaPlaceholder]}>
+              <Ionicons name="image-outline" size={38} color="#8696A0" />
+              <Text style={styles.brokenImgText}>Tap to open photo</Text>
+            </View>
+          ) : (
+            <Image
+              source={{ uri }}
+              style={styles.mediaImage}
+              resizeMode="cover"
+              onError={() => setFailedImgs((prev) => ({ ...prev, [m.id]: true }))}
+            />
+          )}
+          <View style={styles.expandChip}>
+            <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
+          </View>
         </TouchableOpacity>
       );
     }
@@ -212,9 +259,46 @@ export default function ChatConversationScreen() {
 
     const outgoing = m.senderName === 'You';
     const hasFile = !!m.attachmentUri;
-    const pendingMedia = !hasFile && !!m.mediaHint;
+    const urls = extractUrls(m.messageText);
+    const instaShare = isInstagramShare(m, urls);
+    const snapNotice = isSnapNotice(m);
+    const pendingMedia = !hasFile && !!m.mediaHint && !instaShare && !snapNotice;
     const showText = !!m.messageText && !(hasFile && GENERIC_MEDIA_TEXT.test(m.messageText.trim()));
     const deleted = m.deletionStatus === 'deleted_by_sender';
+    const firstUrl = urls[0];
+
+    const renderTextWithLinks = (text: string) => {
+      if (urls.length === 0) return <Text style={styles.bubbleText}>{text}</Text>;
+      const parts = text.split(URL_REGEX);
+      return (
+        <Text style={styles.bubbleText}>
+          {parts.map((part, idx) =>
+            /^https?:\/\//i.test(part) ? (
+              <Text key={idx} style={styles.linkText} onPress={() => FileActions.openUrl(part)}>
+                {part}
+              </Text>
+            ) : (
+              part
+            )
+          )}
+        </Text>
+      );
+    };
+
+    const handleRescan = async () => {
+      setScanningId(m.id);
+      try {
+        await RJNotificationListener.scanMediaNow();
+        setTimeout(() => {
+          NotificationService.importPending().finally(() => {
+            load();
+            setScanningId(null);
+          });
+        }, 1200);
+      } catch {
+        setScanningId(null);
+      }
+    };
 
     return (
       <View style={[styles.bubbleRow, outgoing ? { alignItems: 'flex-end' } : { alignItems: 'flex-start' }]}>
@@ -231,17 +315,79 @@ export default function ChatConversationScreen() {
 
           {hasFile && renderAttachment(m, outgoing)}
 
-          {pendingMedia && (
-            <View style={styles.pendingBox}>
-              <Ionicons name="cloud-offline-outline" size={16} color="#8696A0" style={{ marginRight: 6 }} />
-              <Text style={styles.pendingText}>
-                {m.mediaHint === 'document' && m.attachmentName ? m.attachmentName : 'File'} not saved yet — it is copied
-                when the chat app downloads it (turn on auto-download and All files access).
-              </Text>
-            </View>
+          {instaShare && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.instaCard}
+              onPress={() =>
+                firstUrl
+                  ? FileActions.openUrl(firstUrl)
+                  : FileActions.openSourceApp('com.instagram.android', 'instagram://direct-inbox')
+              }
+            >
+              <View style={styles.instaIcon}>
+                <Ionicons name="logo-instagram" size={20} color="#E1306C" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.richTitle}>
+                  {/story/i.test(m.messageText || '')
+                    ? 'Instagram Story'
+                    : /post/i.test(m.messageText || '')
+                    ? 'Instagram Post'
+                    : 'Instagram Reel'}
+                </Text>
+                <Text style={styles.richSub} numberOfLines={2}>
+                  {firstUrl || m.messageText || 'Shared on Instagram'}
+                </Text>
+              </View>
+              <View style={styles.richBtn}>
+                <Text style={styles.richBtnText}>Watch</Text>
+                <Ionicons name="open-outline" size={12} color="#FFFFFF" style={{ marginLeft: 4 }} />
+              </View>
+            </TouchableOpacity>
           )}
 
-          {showText ? <Text style={styles.bubbleText}>{m.messageText}</Text> : null}
+          {snapNotice && !hasFile && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.snapCard}
+              onPress={() => FileActions.openSourceApp('com.snapchat.android', 'snapchat://')}
+            >
+              <View style={styles.snapIcon}>
+                <Ionicons name="camera" size={18} color="#111B21" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.richTitle}>Snapchat Snap</Text>
+                <Text style={styles.richSub}>
+                  Unopened snaps stay encrypted inside Snapchat. Tap to open Snapchat; saved camera roll snaps appear in Media.
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#FFFC00" />
+            </TouchableOpacity>
+          )}
+
+          {pendingMedia && (
+            <TouchableOpacity activeOpacity={0.8} style={styles.pendingBox} onPress={handleRescan}>
+              <Ionicons name="cloud-download-outline" size={16} color="#00A884" style={{ marginRight: 6, marginTop: 1 }} />
+              <Text style={styles.pendingText}>
+                {scanningId === m.id
+                  ? 'Scanning storage for media...'
+                  : `${m.mediaHint === 'document' && m.attachmentName ? m.attachmentName : 'Photo / Video'} not copied yet. Keep auto-download & All files access on — tap to scan now.`}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {showText ? renderTextWithLinks(m.messageText!) : null}
+
+          {!instaShare && firstUrl && (
+            <TouchableOpacity style={styles.linkChip} onPress={() => FileActions.openUrl(firstUrl)}>
+              <Ionicons name="link-outline" size={14} color="#53BDEB" style={{ marginRight: 6 }} />
+              <Text style={styles.linkChipText} numberOfLines={1}>
+                Open Link
+              </Text>
+              <Ionicons name="open-outline" size={12} color="#53BDEB" style={{ marginLeft: 4 }} />
+            </TouchableOpacity>
+          )}
 
           {deleted && (
             <View style={styles.deletedPill}>
@@ -351,10 +497,82 @@ const styles = StyleSheet.create({
   bubbleDeleted: { borderWidth: 1, borderColor: '#FF6B6B60' },
   senderName: { color: '#53BDEB', fontSize: 12, fontWeight: '700', marginBottom: 3 },
   bubbleText: { color: '#E9EDEF', fontSize: 15, lineHeight: 21 },
+  linkText: { color: '#53BDEB', textDecorationLine: 'underline' },
   bubbleTime: { color: '#8696A0', fontSize: 10, alignSelf: 'flex-end', marginTop: 3 },
-  mediaBox: { borderRadius: 8, overflow: 'hidden', marginBottom: 4 },
+  mediaBox: { borderRadius: 8, overflow: 'hidden', marginBottom: 4, position: 'relative' },
   mediaImage: { width: width * 0.68, height: width * 0.68, borderRadius: 8, backgroundColor: '#00000040' },
   mediaPlaceholder: { alignItems: 'center', justifyContent: 'center' },
+  brokenImgText: { color: '#8696A0', fontSize: 12, marginTop: 6 },
+  expandChip: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 12,
+    padding: 4,
+  },
+  instaCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#182229',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#E1306C',
+    width: width * 0.68,
+    gap: 8,
+  },
+  instaIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#E1306C20',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  snapCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#182229',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#FFFC00',
+    width: width * 0.68,
+    gap: 8,
+  },
+  snapIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#FFFC00',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  richTitle: { color: '#E9EDEF', fontSize: 13, fontWeight: '700' },
+  richSub: { color: '#8696A0', fontSize: 11, marginTop: 2, lineHeight: 15 },
+  richBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E1306C',
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+  },
+  richBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  linkChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#53BDEB18',
+    borderRadius: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    marginTop: 5,
+  },
+  linkChipText: { color: '#53BDEB', fontSize: 12, fontWeight: '700' },
   playBadge: {
     position: 'absolute',
     top: '50%',

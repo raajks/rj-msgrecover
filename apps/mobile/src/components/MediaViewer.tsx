@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FileActions } from '../services/FileActions';
@@ -17,10 +17,23 @@ interface Props {
   onClose: () => void;
 }
 
-/** Full screen viewer for preserved photos and videos with Save / Share / Open actions. */
+/** Full screen viewer for preserved photos and videos with In-App Play / Save / Share / Open actions. */
 export function MediaViewer({ item, onClose }: Props) {
-  const isVideo = !!item?.mimeType?.startsWith('video/');
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [item?.uri]);
+
+  const isVideo = !!item?.mimeType?.startsWith('video/') || /\.(mp4|3gp|mkv|webm|mov)$/i.test(item?.uri || '');
   const previewUri = isVideo ? item?.thumbnailUri : item?.uri;
+
+  const handlePrimaryTap = () => {
+    if (!item) return;
+    if (isVideo) {
+      FileActions.playVideo(item.uri, item.name, item.mimeType);
+    }
+  };
 
   return (
     <Modal visible={item !== null} transparent animationType="fade" onRequestClose={onClose}>
@@ -44,12 +57,22 @@ export function MediaViewer({ item, onClose }: Props) {
         <TouchableOpacity
           style={styles.body}
           activeOpacity={isVideo ? 0.8 : 1}
-          onPress={() => isVideo && item && FileActions.open(item.uri, item.mimeType)}
+          onPress={handlePrimaryTap}
         >
-          {previewUri ? (
-            <Image source={{ uri: previewUri }} style={styles.image} resizeMode="contain" />
+          {previewUri && !imgError ? (
+            <Image
+              source={{ uri: previewUri }}
+              style={styles.image}
+              resizeMode="contain"
+              onError={() => setImgError(true)}
+            />
           ) : (
-            <Ionicons name={isVideo ? 'videocam' : 'image'} size={80} color="#8696A0" />
+            <View style={styles.fallbackBox}>
+              <Ionicons name={isVideo ? 'videocam' : 'image'} size={76} color="#8696A0" />
+              <Text style={styles.fallbackText}>
+                {isVideo ? 'Tap Play to watch this video inside the app' : 'Image preview unavailable — try Open below'}
+              </Text>
+            </View>
           )}
           {isVideo && (
             <View style={styles.playOverlay}>
@@ -59,9 +82,12 @@ export function MediaViewer({ item, onClose }: Props) {
         </TouchableOpacity>
 
         <View style={styles.footer}>
+          {isVideo && (
+            <Action icon="play-circle-outline" label="Play" onPress={handlePrimaryTap} />
+          )}
           <Action icon="download-outline" label="Save to phone" onPress={() => item && FileActions.saveToPhone(item.uri, item.name, item.mimeType)} />
           <Action icon="share-social-outline" label="Share" onPress={() => item && FileActions.share(item.uri, item.mimeType)} />
-          <Action icon="open-outline" label={isVideo ? 'Play' : 'Open'} onPress={() => item && FileActions.open(item.uri, item.mimeType)} />
+          <Action icon="open-outline" label="Open app" onPress={() => item && FileActions.open(item.uri, item.mimeType)} />
         </View>
       </View>
     </Modal>
@@ -92,6 +118,8 @@ const styles = StyleSheet.create({
   subtitle: { color: '#8696A0', fontSize: 12, marginTop: 2 },
   body: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   image: { width: '100%', height: '100%' },
+  fallbackBox: { alignItems: 'center', paddingHorizontal: 32 },
+  fallbackText: { color: '#8696A0', fontSize: 13, textAlign: 'center', marginTop: 12 },
   playOverlay: {
     position: 'absolute',
     width: 80,

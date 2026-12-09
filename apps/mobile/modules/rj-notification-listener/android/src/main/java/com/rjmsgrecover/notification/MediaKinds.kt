@@ -75,6 +75,8 @@ object MediaKinds {
         null -> false
         "image" -> category == "image"
         "video" -> category == "video"
+        "reel" -> category == "video" || category == "image"
+        "snap" -> category == "image" || category == "video"
         "voice" -> category == "voice" || category == "audio"
         "audio" -> category == "audio" || category == "voice"
         "document" -> category == "document"
@@ -95,7 +97,7 @@ object MediaKinds {
 
     private val DOC_NAME_REGEX = Regex("([^\\s/\\\\]+\\.[A-Za-z0-9]{1,6})")
 
-    private val EXACT_IMAGE = setOf("photo", "image", "picture", "फ़ोटो", "फोटो", "तस्वीर")
+    private val EXACT_IMAGE = setOf("photo", "image", "picture", "फ़ोटो", "फोटो", "तस्वीर", "sticker")
     private val EXACT_VIDEO = setOf("video", "gif", "वीडियो")
     private val EXACT_VOICE = setOf("voice message", "voice note", "वॉइस मैसेज", "ध्वनि संदेश")
     private val EXACT_AUDIO = setOf("audio", "ऑडियो")
@@ -106,7 +108,7 @@ object MediaKinds {
         if (text.isNullOrBlank()) return null to null
         val t = text.trim()
         val lower = t.lowercase()
-        // strip a trailing duration, e.g. "Voice message (0:12)"
+        // strip a trailing duration or count, e.g. "Voice message (0:12)"
         val bare = lower.replace(Regex("\\s*\\(\\d+:\\d+\\)$"), "").trim()
 
         when {
@@ -126,13 +128,29 @@ object MediaKinds {
         if (bare in EXACT_AUDIO) return "audio" to null
         if (bare in EXACT_DOC) return "document" to null
 
-        // Instagram / Messenger / Snapchat style: "sent you a photo", "sent an attachment"
-        val sent = Regex("sent (you )?(a |an )?(new )?(photo|picture|image|snap|video|voice message|voice clip|audio|file|document|attachment|reel|gif)")
+        // Multi-item WhatsApp style: "2 photos", "3 videos"
+        if (Regex("^\\d+\\s+photos?$").matches(bare)) return "image" to null
+        if (Regex("^\\d+\\s+videos?$").matches(bare)) return "video" to null
+
+        // Instagram reel / post / story URLs or share messages
+        if (lower.contains("instagram.com/reel") || lower.contains("instagram.com/reels")) return "reel" to null
+        if (Regex("\\b(sent|shared)\\b.*\\breel\\b").containsMatchIn(lower)) return "reel" to null
+        if (Regex("\\b(sent|shared)\\b.*\\b(post|story|clip)\\b").containsMatchIn(lower)) return "reel" to null
+        if (lower.contains("mentioned you in") && lower.contains("story")) return "reel" to null
+        if (lower.contains("replied to your story")) return "reel" to null
+
+        // Snapchat snaps
+        if (Regex("\\b(sent|new)\\b.*\\bsnap\\b").containsMatchIn(lower) || bare == "snap") return "snap" to null
+
+        // Instagram / Messenger / Snapchat / WhatsApp generic style: "sent you a photo", "shared a photo"
+        val sent = Regex("(sent|shared) (you )?(a |an )?(new )?(photo|picture|image|snap|video|voice message|voice clip|audio|file|document|attachment|reel|post|story|gif)")
             .find(lower)
         if (sent != null) {
-            return when (sent.groupValues[4]) {
-                "photo", "picture", "image", "snap" -> "image"
-                "video", "reel", "gif" -> "video"
+            return when (sent.groupValues[5]) {
+                "photo", "picture", "image" -> "image"
+                "snap" -> "snap"
+                "reel", "post", "story" -> "reel"
+                "video", "gif" -> "video"
                 "voice message", "voice clip" -> "voice"
                 "audio" -> "audio"
                 "file", "document" -> "document"

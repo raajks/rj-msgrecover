@@ -1,6 +1,6 @@
 import { NativeModules, NativeEventEmitter, Platform, EmitterSubscription } from 'react-native';
 
-export type MediaHint = 'image' | 'video' | 'audio' | 'voice' | 'document' | 'attachment';
+export type MediaHint = 'image' | 'video' | 'reel' | 'snap' | 'audio' | 'voice' | 'document' | 'attachment';
 
 export type DeletionStatus =
   | 'active'
@@ -63,6 +63,7 @@ export interface CaptureHealth {
 export interface WhatsAppStatusItem {
   id: string;
   uri: string;
+  thumbnailUri?: string | null;
   fileName: string;
   type: 'image' | 'video';
   timestamp: number;
@@ -118,8 +119,11 @@ export const RJNotificationListener = {
   ackMedia: (ids: string[]) => call<boolean>('ackMedia', true, ids),
   scanMediaNow: () => call<boolean>('scanMediaNow', false),
 
-  // ---- files
+  // ---- files & media playback
   openFile: (path: string, mimeType?: string | null) => call<boolean>('openFile', false, path, mimeType ?? null),
+  playVideoInApp: (path: string, title?: string | null) => call<boolean>('playVideoInApp', false, path, title ?? null),
+  openExternalApp: (packageName: string, deepLinkUrl?: string | null) =>
+    call<boolean>('openExternalApp', false, packageName, deepLinkUrl ?? null),
   shareFile: (path: string, mimeType?: string | null) => call<boolean>('shareFile', false, path, mimeType ?? null),
   saveToDownloads: (path: string, displayName?: string | null, mimeType?: string | null) =>
     call<string>('saveToDownloads', '', path, displayName ?? null, mimeType ?? null),

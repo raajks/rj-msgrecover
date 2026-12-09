@@ -25,6 +25,7 @@ export function MediaCategoryList({ categories, layout, emptyTitle, emptySubtitl
   const [items, setItems] = useState<LocalMediaRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewer, setViewer] = useState<ViewerItem | null>(null);
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
   const key = categories.join(',');
 
   const load = useCallback(async () => {
@@ -90,10 +91,16 @@ export function MediaCategoryList({ categories, layout, emptyTitle, emptySubtitl
           renderItem={({ item }) => {
             const isVideo = item.mediaCategory === 'video';
             const thumb = isVideo ? item.thumbnailPath : item.filePath;
+            const broken = !!failedThumbs[item.id];
             return (
               <TouchableOpacity style={styles.gridItem} onPress={() => onOpen(item)} onLongPress={() => handleDelete(item)}>
-                {thumb ? (
-                  <Image source={{ uri: thumb }} style={styles.gridThumb} resizeMode="cover" />
+                {thumb && !broken ? (
+                  <Image
+                    source={{ uri: thumb }}
+                    style={styles.gridThumb}
+                    resizeMode="cover"
+                    onError={() => setFailedThumbs((prev) => ({ ...prev, [item.id]: true }))}
+                  />
                 ) : (
                   <View style={[styles.gridThumb, { backgroundColor: colors.elevatedSurface, alignItems: 'center', justifyContent: 'center' }]}>
                     <Ionicons name={isVideo ? 'videocam' : 'image'} size={28} color={colors.secondaryText} />

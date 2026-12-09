@@ -114,7 +114,7 @@ class NotificationParser(private val context: Context) {
             }
         }
 
-        val picture = extractPicture(extras)
+        val picture = extractPicture(extras, n)
         if (messages.isEmpty() && picture != null) {
             messages.add(ParsedMessage(title, text, sbn.postTime, false, null, null))
         }
@@ -137,23 +137,46 @@ class NotificationParser(private val context: Context) {
     // ------------------------------------------------------------ bitmaps & files
 
     @Suppress("DEPRECATION")
-    private fun extractPicture(extras: Bundle): Bitmap? {
+    private fun extractPicture(extras: Bundle, notification: Notification): Bitmap? {
         var bmp = bitmapFrom(extras.get(Notification.EXTRA_PICTURE))
         if (bmp == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             bmp = bitmapFrom(extras.get(Notification.EXTRA_PICTURE_ICON))
+        }
+        if (bmp == null) {
+            bmp = bitmapFrom(extras.get("android.largeIcon.big"))
+        }
+        if (bmp == null) {
+            bmp = try {
+                Notification.WearableExtender(notification).background?.let { toSoftwareBitmap(it) }
+            } catch (e: Exception) {
+                null
+            }
+        }
+        return bmp
+    }
+
+    private fun toSoftwareBitmap(bmp: Bitmap): Bitmap {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bmp.config == Bitmap.Config.HARDWARE) {
+            bmp.copy(Bitmap.Config.ARGB_8888, false)?.let { return it }
+            val w = if (bmp.width > 0) bmp.width else 128
+            val h = if (bmp.height > 0) bmp.height else 128
+            val soft = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            Canvas(soft).drawBitmap(bmp, 0f, 0f, null)
+            return soft
         }
         return bmp
     }
 
     private fun bitmapFrom(obj: Any?): Bitmap? {
         return try {
-            when (obj) {
+            val raw = when (obj) {
                 null -> null
                 is Bitmap -> obj
                 is Icon -> drawableToBitmap(obj.loadDrawable(context))
                 is BitmapDrawable -> obj.bitmap
                 else -> null
             }
+            raw?.let { toSoftwareBitmap(it) }
         } catch (e: Exception) {
             null
         }
@@ -161,7 +184,7 @@ class NotificationParser(private val context: Context) {
 
     private fun drawableToBitmap(d: Drawable?): Bitmap? {
         if (d == null) return null
-        if (d is BitmapDrawable && d.bitmap != null) return d.bitmap
+        if (d is BitmapDrawable && d.bitmap != null) return toSoftwareBitmap(d.bitmap)
         val w = if (d.intrinsicWidth > 0) d.intrinsicWidth else 128
         val h = if (d.intrinsicHeight > 0) d.intrinsicHeight else 128
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -174,9 +197,10 @@ class NotificationParser(private val context: Context) {
     /** Saves a big picture attached to a notification (Instagram/Telegram previews). */
     fun saveBitmap(bitmap: Bitmap): File? {
         return try {
+            val soft = toSoftwareBitmap(bitmap)
             val dir = File(mediaRoot, "images").apply { if (!exists()) mkdirs() }
             val file = File(dir, "notif_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")
-            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            FileOutputStream(file).use { soft.compress(Bitmap.CompressFormat.JPEG, 92, it) }
             if (file.length() > 0) file else null
         } catch (e: Exception) {
             null
@@ -189,11 +213,12 @@ class NotificationParser(private val context: Context) {
      */
     fun saveAvatar(bitmap: Bitmap, pkg: String, chatKey: String): String? {
         return try {
+            val soft = toSoftwareBitmap(bitmap)
             val dir = File(mediaRoot, "avatars").apply { if (!exists()) mkdirs() }
             val file = File(dir, "${sha1("$pkg|$chatKey")}.png")
             val dayMs = 24L * 60 * 60 * 1000
             if (!file.exists() || System.currentTimeMillis() - file.lastModified() > dayMs) {
-                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                FileOutputStream(file).use { soft.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
             if (file.exists() && file.length() > 0) file.absolutePath else null
         } catch (e: Exception) {
