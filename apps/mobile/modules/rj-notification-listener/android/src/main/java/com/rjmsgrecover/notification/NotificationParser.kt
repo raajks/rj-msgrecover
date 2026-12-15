@@ -48,8 +48,7 @@ class NotificationParser(private val context: Context) {
         val n = sbn.notification ?: return null
         val extras = n.extras ?: return null
 
-        // Summaries ("5 messages from 3 chats"), ongoing calls, uploads, backups: not messages.
-        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return null
+        // Ongoing calls, uploads, backups, alarms: not messages.
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0) return null
         if ((n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0) return null
         when (n.category) {
@@ -63,21 +62,31 @@ class NotificationParser(private val context: Context) {
         }
 
         val pkg = sbn.packageName
+        val appName = getAppName(pkg)
         val title = MediaKinds.cleanTitle(extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
         val conversationTitle =
             MediaKinds.cleanTitle(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString())
 
-        val messages = mutableListOf<ParsedMessage>()
-        var usedMessagingStyle = false
-        var isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
-
         val style = try {
             NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
         } catch (e: Exception) {
             null
         }
+
+        // Skip pure app-level group summaries ("WhatsApp: 3 messages from 2 chats"),
+        // while keeping single chat notifications that mistakenly carry FLAG_GROUP_SUMMARY.
+        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && style == null) {
+            val summaryBody = bigText ?: text
+            if (title == null || title.equals(appName, ignoreCase = true) || MediaKinds.isNoise(summaryBody)) {
+                return null
+            }
+        }
+
+        val messages = mutableListOf<ParsedMessage>()
+        var usedMessagingStyle = false
+        var isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
 
         if (style != null && style.messages.isNotEmpty()) {
             usedMessagingStyle = true
@@ -86,11 +95,15 @@ class NotificationParser(private val context: Context) {
             for (msg in style.messages) {
                 val person = msg.person
                 val personName = person?.name?.toString()
-                val fromUser = person == null || (userName != null && personName == userName && person.key == style.user.key)
+                val isExplicitYou = userName != null && personName == userName &&
+                    (person?.key == null || person.key == style.user.key)
+                val fromUser = isExplicitYou || (person == null && style.messages.size > 1)
+                val msgText = msg.text?.toString()
+                if (msgText.isNullOrBlank() && msg.dataUri == null) continue
                 messages.add(
                     ParsedMessage(
                         sender = if (fromUser) "You" else personName,
-                        text = msg.text?.toString(),
+                        text = msgText,
                         timestamp = msg.timestamp,
                         fromUser = fromUser,
                         dataUri = msg.dataUri,
@@ -98,9 +111,11 @@ class NotificationParser(private val context: Context) {
                     )
                 )
             }
-        } else {
+        }
+
+        if (messages.isEmpty()) {
             val body = bigText ?: text
-            if (!body.isNullOrBlank()) {
+            if (!body.isNullOrBlank() && !MediaKinds.isNoise(body)) {
                 messages.add(
                     ParsedMessage(
                         sender = title,
@@ -111,6 +126,49 @@ class NotificationParser(private val context: Context) {
                         dataMime = null
                     )
                 )
+            } else {
+                // InboxStyle fallback (e.g. "2 new messages" with individual lines in EXTRA_TEXT_LINES)
+                val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                if (lines != null && lines.isNotEmpty()) {
+                    for (rawLine in lines) {
+                        val line = rawLine?.toString()?.trim()?.ifBlank { null } ?: continue
+                        val colon = line.indexOf(": ")
+                        if (colon in 1..40 && title != null && title.equals(appName, ignoreCase = true)) {
+                            messages.add(
+                                ParsedMessage(
+                                    sender = line.substring(0, colon).trim(),
+                                    text = line.substring(colon + 2).trim(),
+                                    timestamp = sbn.postTime,
+                                    fromUser = false,
+                                    dataUri = null,
+                                    dataMime = null
+                                )
+                            )
+                        } else {
+                            messages.add(
+                                ParsedMessage(
+                                    sender = title,
+                                    text = line,
+                                    timestamp = sbn.postTime,
+                                    fromUser = false,
+                                    dataUri = null,
+                                    dataMime = null
+                                )
+                            )
+                        }
+                    }
+                } else if (!body.isNullOrBlank()) {
+                    messages.add(
+                        ParsedMessage(
+                            sender = title,
+                            text = body,
+                            timestamp = sbn.postTime,
+                            fromUser = false,
+                            dataUri = null,
+                            dataMime = null
+                        )
+                    )
+                }
             }
         }
 

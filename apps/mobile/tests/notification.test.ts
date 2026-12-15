@@ -1,4 +1,4 @@
-﻿import { NotificationService } from '../src/services/NotificationService';
+import { NotificationService } from '../src/services/NotificationService';
 import { MessageRepository } from '../src/repositories/MessageRepository';
 import { MediaRepository } from '../src/repositories/MediaRepository';
 import { CapturedNotificationEvent } from '../modules/rj-notification-listener';
@@ -102,6 +102,27 @@ describe('NotificationService: importing from the native capture store', () => {
     expect(after?.deletionStatus).toBe('deleted_by_sender');
     // The original text is still there.
     expect(after?.messageText).toBe('secret plan');
+  });
+
+  it('still marks the original deleted_by_sender if the deletion notice is imported first', async () => {
+    const originalId = `orig-${Date.now()}`;
+    await MessageRepository.save(
+      event({
+        messageText: 'This message was deleted',
+        deletionStatus: 'deletion_notice',
+        deletedTargetId: originalId,
+      })
+    );
+    await MessageRepository.save(
+      event({
+        eventId: originalId,
+        messageText: 'immediately deleted secret',
+      })
+    );
+
+    const saved = await MessageRepository.getById(originalId);
+    expect(saved?.deletionStatus).toBe('deleted_by_sender');
+    expect(saved?.messageText).toBe('immediately deleted secret');
   });
 
   it('supports multiple independent subscribers cleanly', async () => {

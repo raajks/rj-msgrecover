@@ -15,6 +15,7 @@ import android.util.Log
 import android.util.Size
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -35,13 +36,11 @@ class MediaWatcher private constructor(private val context: Context) {
         private const val KEY_LAST_SCAN = "media_last_scan"
 
         private val EXCLUDED_DIRS = setOf(
-            "sent", "whatsapp stickers", "whatsapp business stickers", "whatsapp profile photos",
+            "sent", "private", "whatsapp stickers", "whatsapp business stickers", "whatsapp profile photos",
             "whatsapp business profile photos", "wallpaper", "whatsapp backup excluded stickers",
             "whatsapp business backup excluded stickers", "bug report attachments", "whatsapp sticker packs",
             "databases", "backups", "telegram stickers"
         )
-
-        private const val RECENT_BASELINE_MS = 15L * 60 * 1000
 
         @Volatile
         private var instance: MediaWatcher? = null
@@ -125,23 +124,17 @@ class MediaWatcher private constructor(private val context: Context) {
         return listOf(
             Root(File(ext, "Android/media/com.whatsapp/WhatsApp/Media"), "com.whatsapp", "WhatsApp"),
             Root(File(ext, "WhatsApp/Media"), "com.whatsapp", "WhatsApp"),
-            Root(File(ext, "Pictures/WhatsApp"), "com.whatsapp", "WhatsApp"),
-            Root(File(ext, "Movies/WhatsApp"), "com.whatsapp", "WhatsApp"),
-            Root(File(ext, "Documents/WhatsApp"), "com.whatsapp", "WhatsApp"),
             Root(File(ext, "Android/media/com.whatsapp.w4b/WhatsApp Business/Media"), "com.whatsapp.w4b", "WhatsApp Business"),
             Root(File(ext, "WhatsApp Business/Media"), "com.whatsapp.w4b", "WhatsApp Business"),
             Root(File(ext, "Android/media/org.telegram.messenger/Telegram"), "org.telegram.messenger", "Telegram"),
             Root(File(ext, "Telegram"), "org.telegram.messenger", "Telegram"),
-            Root(File(ext, "Download/Telegram"), "org.telegram.messenger", "Telegram"),
-            Root(File(ext, "Pictures/Telegram"), "org.telegram.messenger", "Telegram"),
-            Root(File(ext, "Movies/Telegram"), "org.telegram.messenger", "Telegram"),
-            Root(File(ext, "Pictures/Instagram"), "com.instagram.android", "Instagram"),
-            Root(File(ext, "Movies/Instagram"), "com.instagram.android", "Instagram"),
-            Root(File(ext, "DCIM/Instagram"), "com.instagram.android", "Instagram"),
-            Root(File(ext, "Pictures/Snapchat"), "com.snapchat.android", "Snapchat"),
-            Root(File(ext, "Movies/Snapchat"), "com.snapchat.android", "Snapchat"),
-            Root(File(ext, "DCIM/Snapchat"), "com.snapchat.android", "Snapchat")
+            Root(File(ext, "Download/Telegram"), "org.telegram.messenger", "Telegram")
         )
+    }
+
+    private fun rootBaselineKey(dir: File): String {
+        val bytes = MessageDigest.getInstance("SHA-1").digest(dir.absolutePath.toByteArray())
+        return "baseline_root_" + bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun scanSafely() {
@@ -159,11 +152,11 @@ class MediaWatcher private constructor(private val context: Context) {
             return
         }
         val knownSet = known ?: store.loadKnownFiles().also { known = it }
-        val baselineDone = store.getValue(KEY_BASELINE) == "1"
+        val legacyGlobalBaseline = store.getValue(KEY_BASELINE) == "1"
         val now = System.currentTimeMillis()
         val lastScan = store.getValue(KEY_LAST_SCAN)?.toLongOrNull() ?: 0L
         scanCount++
-        val fullScan = !baselineDone || scanCount % 20 == 1
+        val fullScan = !legacyGlobalBaseline || scanCount % 20 == 1
         lastScanForWalk = if (fullScan) 0L else lastScan
 
         val newKnown = mutableListOf<Pair<String, Long>>()
@@ -173,17 +166,23 @@ class MediaWatcher private constructor(private val context: Context) {
         for (root in roots()) {
             if (!root.dir.isDirectory) continue
             ensureObserved(root.dir)
+            val rootKey = rootBaselineKey(root.dir)
+            val rootBaselineDone = store.getValue(rootKey) == "1"
+            if (!rootBaselineDone) {
+                lastScanForWalk = 0L
+            }
             walk(root.dir, 0) { file ->
                 val size = file.length()
                 if (size <= 0) return@walk
                 val key = store.knownKeyFor(file.absolutePath, size)
                 if (knownSet.contains(key)) return@walk
-                val age = now - file.lastModified()
-                if (!baselineDone && age > RECENT_BASELINE_MS) {
+                if (!rootBaselineDone) {
+                    // First time seeing this folder: record existing files so old gallery media is not imported.
                     knownSet.add(key)
                     newKnown.add(file.absolutePath to size)
                     return@walk
                 }
+                val age = now - file.lastModified()
                 if (age in 0 until STILL_WRITING_MS) {
                     stillWriting = true
                     return@walk
@@ -192,11 +191,14 @@ class MediaWatcher private constructor(private val context: Context) {
                 knownSet.add(key)
                 newKnown.add(file.absolutePath to size)
             }
+            if (!rootBaselineDone) {
+                store.setValue(rootKey, "1")
+            }
         }
 
         store.addKnownFiles(newKnown)
         store.setValue(KEY_LAST_SCAN, now.toString())
-        if (!baselineDone) {
+        if (!legacyGlobalBaseline) {
             store.setValue(KEY_BASELINE, "1")
             Log.i(TAG, "Media baseline recorded: ${newKnown.size} existing files")
         }
@@ -210,9 +212,16 @@ class MediaWatcher private constructor(private val context: Context) {
 
     /** Fallback when All Files Access isn't granted yet, but READ_MEDIA_IMAGES / VIDEO is. */
     private fun scanMediaStoreFallback() {
-        val knownSet = known ?: store.loadKnownFiles().also { known = it }
         val now = System.currentTimeMillis()
-        val sinceSec = ((store.getValue(KEY_LAST_SCAN)?.toLongOrNull() ?: (now - RECENT_BASELINE_MS)) / 1000L) - 10L
+        val baselineTs = store.getValue("mediastore_baseline_ts")?.toLongOrNull()
+        if (baselineTs == null) {
+            // First scan records current timestamp so pre-existing phone gallery photos are never imported.
+            store.setValue("mediastore_baseline_ts", now.toString())
+            return
+        }
+        val knownSet = known ?: store.loadKnownFiles().also { known = it }
+        val lastMs = store.getValue(KEY_LAST_SCAN)?.toLongOrNull() ?: baselineTs
+        val sinceSec = (maxOf(baselineTs, lastMs) / 1000L) - 5L
         val newKnown = mutableListOf<Pair<String, Long>>()
         var captured = 0
 
@@ -250,14 +259,12 @@ class MediaWatcher private constructor(private val context: Context) {
                         val mime = c.getString(2) ?: MediaKinds.mimeFor(name, category)
                         val size = c.getLong(3)
                         val relPath = (c.getString(5) ?: "").lowercase()
-                        if (size <= 0 || relPath.contains("sent") || relPath.contains(".statuses")) continue
+                        if (size <= 0 || relPath.contains("sent") || relPath.contains("private") || relPath.contains(".statuses")) continue
 
                         val (pkg, appName) = when {
-                            relPath.contains("whatsapp business") -> "com.whatsapp.w4b" to "WhatsApp Business"
-                            relPath.contains("whatsapp") -> "com.whatsapp" to "WhatsApp"
+                            relPath.contains("whatsapp business/media") -> "com.whatsapp.w4b" to "WhatsApp Business"
+                            relPath.contains("whatsapp/media") -> "com.whatsapp" to "WhatsApp"
                             relPath.contains("telegram") -> "org.telegram.messenger" to "Telegram"
-                            relPath.contains("instagram") -> "com.instagram.android" to "Instagram"
-                            relPath.contains("snapchat") -> "com.snapchat.android" to "Snapchat"
                             else -> continue
                         }
 

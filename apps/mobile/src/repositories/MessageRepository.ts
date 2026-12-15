@@ -27,6 +27,7 @@ export interface LocalMessage {
   thumbnailUri?: string;
   mediaHint?: MediaHint;
   senderAvatarUri?: string;
+  deletedTargetId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -36,6 +37,7 @@ export interface MessageFilters {
   searchQuery?: string;
   backupStatus?: string;
   isFavorite?: boolean;
+  deletedOnly?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -129,6 +131,7 @@ function rowToMessage(row: any): LocalMessage {
     thumbnailUri: row.thumbnail_uri || undefined,
     mediaHint: row.media_hint || undefined,
     senderAvatarUri: row.sender_avatar_uri || undefined,
+    deletedTargetId: row.deleted_target_id || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -149,6 +152,18 @@ export class MessageRepository {
     if (existing) return false;
 
     const encryptedText = LocalEncryptionService.encrypt(event.messageText || '');
+    let deletionStatus: DeletionStatus = event.deletionStatus || 'active';
+
+    // If a deletion notice pointing to this message already arrived earlier, mark as deleted immediately.
+    if (deletionStatus !== 'deletion_notice') {
+      const priorNotice = await db.getFirstAsync<{ id: string }>(
+        `SELECT id FROM messages WHERE deleted_target_id = ? LIMIT 1`,
+        event.eventId
+      );
+      if (priorNotice) {
+        deletionStatus = 'deleted_by_sender';
+      }
+    }
 
     await db.runAsync(
       `INSERT OR IGNORE INTO messages (
@@ -157,8 +172,8 @@ export class MessageRepository {
         deletion_status, is_group_conversation, capture_completeness,
         is_favorite, backup_status, attachment_uri, attachment_mime_type,
         created_at, updated_at,
-        attachment_name, attachment_size, media_hint, sender_avatar_uri
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        attachment_name, attachment_size, media_hint, sender_avatar_uri, deleted_target_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       event.eventId,
       event.sourcePackage,
       event.sourceAppName,
@@ -168,7 +183,7 @@ export class MessageRepository {
       event.messageType,
       event.receivedAt,
       event.capturedAt,
-      event.deletionStatus || 'active',
+      deletionStatus,
       event.isGroupConversation ? 1 : 0,
       event.captureCompleteness,
       0,
@@ -180,7 +195,8 @@ export class MessageRepository {
       event.attachmentName || null,
       event.attachmentSize || null,
       event.mediaHint || null,
-      event.senderAvatarUri || null
+      event.senderAvatarUri || null,
+      event.deletedTargetId || null
     );
 
     // "This message was deleted" notice: flag the original message as deleted by the sender.
@@ -362,6 +378,11 @@ export class MessageRepository {
     }
 
     threads.sort((a, b) => b.lastReceivedAt - a.lastReceivedAt);
+    if (filters.deletedOnly) {
+      return threads.filter(
+        (t) => t.deletedCount > 0 || t.messages.some((m) => m.deletionStatus === 'deletion_notice')
+      );
+    }
     return threads;
   }
 

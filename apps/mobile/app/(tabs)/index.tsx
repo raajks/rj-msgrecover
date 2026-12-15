@@ -193,13 +193,17 @@ export default function DashboardScreen() {
           <Text style={[styles.statSub, { color: colors.primaryAccent }]}>Photos, videos, files</Text>
         </Card>
 
-        <Card variant="default" style={styles.statCard}>
+        <Card
+          variant="default"
+          style={styles.statCard}
+          onPress={() => router.push('/(tabs)/messages?filter=deleted')}
+        >
           <View style={styles.statIconRow}>
             <Text style={[styles.statLabel, { color: colors.secondaryText }]}>DELETED BY SENDER</Text>
             <Ionicons name="trash-outline" size={16} color={colors.error} />
           </View>
           <Text style={[styles.statValue, { color: colors.primaryText }]}>{stats.deletedPreserved}</Text>
-          <Text style={[styles.statSub, { color: colors.success }]}>Still preserved here</Text>
+          <Text style={[styles.statSub, { color: colors.success }]}>Tap to view preserved</Text>
         </Card>
 
         <Card variant="default" style={styles.statCard}>

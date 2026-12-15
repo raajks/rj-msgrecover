@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS messages (
   thumbnail_uri TEXT,
   media_hint TEXT,
   sender_avatar_uri TEXT,
+  deleted_target_id TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -67,6 +68,7 @@ export const COLUMN_MIGRATIONS: { table: string; column: string; type: string }[
   { table: 'messages', column: 'thumbnail_uri', type: 'TEXT' },
   { table: 'messages', column: 'media_hint', type: 'TEXT' },
   { table: 'messages', column: 'sender_avatar_uri', type: 'TEXT' },
+  { table: 'messages', column: 'deleted_target_id', type: 'TEXT' },
   { table: 'media', column: 'thumbnail_path', type: 'TEXT' },
   { table: 'media', column: 'conversation_title', type: 'TEXT' },
 ];

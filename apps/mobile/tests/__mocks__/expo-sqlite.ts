@@ -1,4 +1,4 @@
-﻿const memoryStore: { messages: any[]; sync_queue: any[]; media: any[] } = {
+const memoryStore: { messages: any[]; sync_queue: any[]; media: any[] } = {
   messages: [],
   sync_queue: [],
   media: [],
@@ -32,6 +32,7 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
         attachment_size: args[19],
         media_hint: args[20],
         sender_avatar_uri: args[21],
+        deleted_target_id: args[22],
       };
       if (existingIdx >= 0) {
         memoryStore.messages[existingIdx] = obj;
@@ -79,6 +80,8 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
     } else if (sql.includes('DELETE FROM media WHERE id =')) {
       const id = args[0];
       memoryStore.media = memoryStore.media.filter((m) => m.id !== id);
+    } else if (sql.trim() === 'DELETE FROM media') {
+      memoryStore.media = [];
     } else if (sql.includes("UPDATE messages SET deletion_status = 'deleted_by_sender'")) {
       const item = memoryStore.messages.find((m) => m.id === args[1]);
       if (item) {
@@ -156,6 +159,11 @@ export const openDatabaseAsync = jest.fn().mockResolvedValue({
   getFirstAsync: jest.fn().mockImplementation(async (sql: string, ...args: any[]) => {
     if (sql.includes('COUNT(*) AS n FROM media')) {
       return { n: memoryStore.media.length };
+    }
+    if (sql.includes('FROM messages WHERE deleted_target_id =')) {
+      const targetId = args[0];
+      const found = memoryStore.messages.find((m) => m.deleted_target_id === targetId);
+      return found || null;
     }
     if (sql.includes('FROM messages WHERE id =')) {
       const id = args[0];

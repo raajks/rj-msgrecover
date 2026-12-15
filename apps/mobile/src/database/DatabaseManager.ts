@@ -68,6 +68,10 @@ export class DatabaseManager {
       await database.execAsync(
         "DELETE FROM messages WHERE sender_name = 'System Event' OR message_type = 'system';"
       );
+      // Cleanup unlinked Instagram/Snapchat gallery rows that were captured from DCIM/Pictures
+      await database.execAsync(
+        "DELETE FROM media WHERE message_id IS NULL AND source_app_name IN ('Instagram', 'Snapchat');"
+      );
     } catch {}
   }
 

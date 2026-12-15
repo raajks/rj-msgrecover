@@ -161,7 +161,8 @@ object MediaKinds {
     }
 
     private val DELETED_REGEX = Regex(
-        "(this message was deleted|message was deleted|deleted this message|unsent a message|" +
+        "(this message was deleted|message was deleted|message deleted|this message was removed|" +
+            "msg was deleted|deleted this message|deleted a message|unsent a message|removed a message|" +
             "यह (मैसेज|संदेश).*(डिलीट|हटा)|मैसेज डिलीट कर दिया गया)",
         RegexOption.IGNORE_CASE
     )

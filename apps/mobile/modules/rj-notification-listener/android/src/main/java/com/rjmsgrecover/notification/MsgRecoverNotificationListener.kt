@@ -1,5 +1,6 @@
 package com.rjmsgrecover.notification
 
+import android.content.ComponentName
 import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -81,7 +82,12 @@ class MsgRecoverNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         isConnected = false
-        Log.w(TAG, "Notification listener disconnected")
+        Log.w(TAG, "Notification listener disconnected, requesting rebind")
+        try {
+            requestRebind(ComponentName(this, MsgRecoverNotificationListener::class.java))
+        } catch (e: Exception) {
+            Log.w(TAG, "requestRebind failed: ${e.message}")
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

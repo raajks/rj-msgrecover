@@ -213,27 +213,40 @@ class CaptureStore private constructor(context: Context) :
 
     /**
      * Finds the message a "This message was deleted" notice refers to.
-     * WhatsApp keeps the original timestamp on the replaced message, so try that first.
+     * WhatsApp keeps the original timestamp on the replaced message, so try timestamp matching first.
      */
     fun findDeletedTarget(pkg: String, sender: String, conversation: String?, messageTs: Long, now: Long): String? {
         if (messageTs > 0) {
             val sql = "SELECT id FROM events WHERE source_package = ? AND sender_name = ? AND deleted_notice = 0 " +
-                "AND ABS(received_at - ?) <= 2000 ORDER BY ABS(received_at - ?) ASC LIMIT 1"
+                "AND ABS(received_at - ?) <= 5000 ORDER BY ABS(received_at - ?) ASC LIMIT 1"
             readableDatabase.rawQuery(sql, arrayOf(pkg, sender, messageTs.toString(), messageTs.toString())).use {
                 if (it.moveToFirst()) return it.getString(0)
             }
+            if (!conversation.isNullOrBlank()) {
+                val convSql = "SELECT id FROM events WHERE source_package = ? AND IFNULL(conversation_title, '') = ? " +
+                    "AND deleted_notice = 0 AND ABS(received_at - ?) <= 5000 ORDER BY ABS(received_at - ?) ASC LIMIT 1"
+                readableDatabase.rawQuery(convSql, arrayOf(pkg, conversation, messageTs.toString(), messageTs.toString())).use {
+                    if (it.moveToFirst()) return it.getString(0)
+                }
+            }
         }
-        val sql = "SELECT id FROM events WHERE source_package = ? AND sender_name = ? AND deleted_notice = 0 " +
-            "AND IFNULL(conversation_title, '') = ? AND captured_at >= ? ORDER BY received_at DESC LIMIT 1"
         val since = now - 24L * 60 * 60 * 1000
+        val sql = "SELECT id FROM events WHERE source_package = ? AND sender_name = ? AND deleted_notice = 0 " +
+            "AND IFNULL(conversation_title, '') = ? AND captured_at >= ? ORDER BY received_at DESC, captured_at DESC LIMIT 1"
         readableDatabase.rawQuery(sql, arrayOf(pkg, sender, conversation ?: "", since.toString())).use {
+            if (it.moveToFirst()) return it.getString(0)
+        }
+        val fallbackSql = "SELECT id FROM events WHERE source_package = ? AND deleted_notice = 0 " +
+            "AND (sender_name = ? OR IFNULL(conversation_title, '') = ?) AND captured_at >= ? " +
+            "ORDER BY received_at DESC, captured_at DESC LIMIT 1"
+        readableDatabase.rawQuery(fallbackSql, arrayOf(pkg, sender, conversation ?: sender, since.toString())).use {
             return if (it.moveToFirst()) it.getString(0) else null
         }
     }
 
     fun getUnimportedEvents(limit: Int): List<EventRow> {
         val list = mutableListOf<EventRow>()
-        val sql = "SELECT * FROM events WHERE imported = 0 ORDER BY received_at ASC LIMIT $limit"
+        val sql = "SELECT * FROM events WHERE imported = 0 ORDER BY received_at ASC, deleted_notice ASC, captured_at ASC LIMIT $limit"
         readableDatabase.rawQuery(sql, null).use { c ->
             while (c.moveToNext()) {
                 list.add(

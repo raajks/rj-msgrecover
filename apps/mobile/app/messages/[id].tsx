@@ -8,6 +8,7 @@ import {
   Image,
   Dimensions,
   ActivityIndicator,
+  AppState,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -111,8 +112,17 @@ export default function ChatConversationScreen() {
   }, [id]);
 
   useEffect(() => {
-    load();
-    return NotificationService.subscribe(load);
+    NotificationService.importPending().finally(load);
+    const unsub = NotificationService.subscribe(load);
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        NotificationService.importPending().finally(load);
+      }
+    });
+    return () => {
+      unsub();
+      appSub.remove();
+    };
   }, [load]);
 
   const rows: Row[] = useMemo(() => {
@@ -245,12 +255,16 @@ export default function ChatConversationScreen() {
 
   const renderMessage = (m: LocalMessage) => {
     if (m.deletionStatus === 'deletion_notice') {
+      const hasOriginal =
+        !!m.deletedTargetId && conversation?.messages.some((orig) => orig.id === m.deletedTargetId);
       return (
         <View style={styles.noticeWrap}>
           <View style={styles.noticePill}>
             <Ionicons name="ban-outline" size={13} color="#FFB4A9" style={{ marginRight: 6 }} />
             <Text style={styles.noticeText}>
-              {m.senderName} deleted a message at {timeLabel(m.receivedAt)}. The original is kept above.
+              {hasOriginal
+                ? `${m.senderName} deleted a message at ${timeLabel(m.receivedAt)}. The original is kept above.`
+                : `${m.senderName} deleted a message at ${timeLabel(m.receivedAt)} (no prior notification was received).`}
             </Text>
           </View>
         </View>

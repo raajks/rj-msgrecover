@@ -10,7 +10,7 @@ import {
   Dimensions,
   Alert,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MessageRepository, ConversationThread } from '../../src/repositories/MessageRepository';
 import { MediaRepository, LocalMediaRecord } from '../../src/repositories/MediaRepository';
@@ -27,6 +27,7 @@ type MainTab = (typeof MAIN_TABS)[number];
 
 const FILTER_APPS = [
   { label: 'All', key: 'all' },
+  { label: 'Deleted', key: 'deleted' },
   { label: 'WhatsApp', key: 'whatsapp' },
   { label: 'Instagram', key: 'instagram' },
   { label: 'Snapchat', key: 'snapchat' },
@@ -49,9 +50,10 @@ function shortTime(ts: number): string {
 
 export default function MessagesListScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ filter?: string }>();
   const [activeTab, setActiveTab] = useState<MainTab>('Chats');
 
-  const [selectedApp, setSelectedApp] = useState('all');
+  const [selectedApp, setSelectedApp] = useState(params.filter === 'deleted' ? 'deleted' : 'all');
   const [searchQuery, setSearchQuery] = useState('');
   const [conversations, setConversations] = useState<ConversationThread[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,10 +69,18 @@ export default function MessagesListScreen() {
 
   const [viewer, setViewer] = useState<ViewerItem | null>(null);
 
+  useEffect(() => {
+    if (params.filter === 'deleted') {
+      setActiveTab('Chats');
+      setSelectedApp('deleted');
+    }
+  }, [params.filter]);
+
   const loadConversations = useCallback(async () => {
     try {
       const data = await MessageRepository.getConversations({
-        sourcePackage: selectedApp === 'all' ? undefined : selectedApp,
+        sourcePackage: selectedApp === 'all' || selectedApp === 'deleted' ? undefined : selectedApp,
+        deletedOnly: selectedApp === 'deleted',
         searchQuery: searchQuery.trim() || undefined,
       });
       setConversations(data);
@@ -252,17 +262,28 @@ export default function MessagesListScreen() {
               contentContainerStyle={styles.filtersList}
               renderItem={({ item }) => {
                 const isSelected = item.key === selectedApp;
-                const meta = item.key === 'all' ? null : appMetaFor(item.key === 'facebook' ? 'com.facebook.orca' : item.key);
+                const isDeletedFilter = item.key === 'deleted';
+                const meta =
+                  item.key === 'all' || isDeletedFilter
+                    ? null
+                    : appMetaFor(item.key === 'facebook' ? 'com.facebook.orca' : item.key);
                 return (
                   <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() => setSelectedApp(item.key)}
-                    style={[styles.filterPill, isSelected ? styles.pillActive : styles.pillInactive]}
+                    style={[
+                      styles.filterPill,
+                      isSelected
+                        ? isDeletedFilter
+                          ? { backgroundColor: '#C62828', borderColor: '#C62828' }
+                          : styles.pillActive
+                        : styles.pillInactive,
+                    ]}
                   >
                     <Ionicons
-                      name={meta ? meta.icon : 'apps-outline'}
+                      name={isDeletedFilter ? 'trash-outline' : meta ? meta.icon : 'apps-outline'}
                       size={14}
-                      color={isSelected ? '#FFFFFF' : meta?.color || '#8696A0'}
+                      color={isSelected ? '#FFFFFF' : isDeletedFilter ? '#FF6B6B' : meta?.color || '#8696A0'}
                       style={{ marginRight: 6 }}
                     />
                     <Text style={[styles.filterText, { color: isSelected ? '#FFFFFF' : '#E9EDEF' }]}>{item.label}</Text>
@@ -367,18 +388,45 @@ export default function MessagesListScreen() {
               <Text style={styles.accessBannerBtn}>Allow</Text>
             </TouchableOpacity>
           )}
-          <View style={styles.subFilterRow}>
-            {(['all', 'image', 'video'] as const).map((cat) => (
+          <View style={[styles.subFilterRow, { justifyContent: 'space-between', alignItems: 'center' }]}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['all', 'image', 'video'] as const).map((cat) => (
+                <TouchableOpacity
+                  key={cat}
+                  onPress={() => setMediaFilter(cat)}
+                  style={[styles.subPill, mediaFilter === cat && styles.pillActive]}
+                >
+                  <Text style={[styles.subPillText, mediaFilter === cat && { color: '#FFFFFF' }]}>
+                    {cat === 'all' ? 'All' : cat === 'image' ? 'Photos' : 'Videos'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {visibleMedia.length > 0 && (
               <TouchableOpacity
-                key={cat}
-                onPress={() => setMediaFilter(cat)}
-                style={[styles.subPill, mediaFilter === cat && styles.pillActive]}
+                onPress={() => {
+                  Alert.alert(
+                    'Clear Media List?',
+                    'This removes all entries from the Media archive list so only newly received social media items appear.',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Clear All',
+                        style: 'destructive',
+                        onPress: async () => {
+                          await MediaRepository.clearAll();
+                          loadMedia();
+                        },
+                      },
+                    ]
+                  );
+                }}
+                style={styles.clearMediaBtn}
               >
-                <Text style={[styles.subPillText, mediaFilter === cat && { color: '#FFFFFF' }]}>
-                  {cat === 'all' ? 'All' : cat === 'image' ? 'Photos' : 'Videos'}
-                </Text>
+                <Ionicons name="trash-outline" size={14} color="#FF6B6B" style={{ marginRight: 4 }} />
+                <Text style={styles.clearMediaText}>Clear</Text>
               </TouchableOpacity>
-            ))}
+            )}
           </View>
           <FlatList
             data={visibleMedia}
@@ -771,6 +819,15 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     overflow: 'hidden',
   },
+  clearMediaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#3A1F1F',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+  },
+  clearMediaText: { color: '#FF6B6B', fontSize: 12, fontWeight: '700' },
   statusActionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10 },
   statusDateText: { color: '#8696A0', fontSize: 11 },
   saveStatusButton: { backgroundColor: '#00A884', padding: 6, borderRadius: 8 },

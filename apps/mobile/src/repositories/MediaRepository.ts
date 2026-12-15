@@ -116,6 +116,11 @@ export class MediaRepository {
     await db.runAsync(`DELETE FROM media WHERE id = ?`, id);
   }
 
+  static async clearAll(): Promise<void> {
+    const db = await DatabaseManager.getDatabase();
+    await db.runAsync(`DELETE FROM media`);
+  }
+
   static async updateBackupStatus(
     id: string,
     status: 'pending' | 'uploading' | 'synced' | 'failed' | 'excluded',
